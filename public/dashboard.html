@@ -4,19 +4,34 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>KIKI Dashboard | Visual Server Control Panel</title>
-  <link rel="icon" href="/favicon.png" type="image/png" />
-  <link rel="stylesheet" href="/styles/kiki.css" />
+  <link rel="icon" href="/favicon.png?v=3" type="image/png" />
+  <link rel="stylesheet" href="/styles/kiki.css?v=3" />
   <style>
     .connect-gate {
-      max-width: 480px; margin: 4vh auto 0; background: #fffdf9;
-      border: 1px solid var(--line); border-radius: 26px; padding: 2.2rem 2rem;
+      max-width: 500px; margin: 2.5vh auto 0; background: #fffdf9;
+      border: 1px solid var(--line); border-radius: 26px; overflow: hidden;
       box-shadow: var(--sh-2); text-align: center;
     }
+    .connect-banner-cover {
+      width: 100%; height: 138px; object-fit: cover; display: block;
+      border-bottom: 1px solid var(--line);
+    }
+    .connect-body { padding: 0 2rem 2.1rem; }
     .connect-ava {
-      width: 78px; height: 78px; margin: 0 auto 1.1rem; border-radius: 50%;
-      padding: 4px; background: #fff; box-shadow: var(--sh-1); border: 1px solid var(--line);
+      width: 84px; height: 84px; margin: -42px auto 1rem; border-radius: 50%;
+      padding: 4px; background: #fff; box-shadow: var(--sh-2); border: 2px solid var(--coral);
+      position: relative; z-index: 2;
     }
     .connect-ava img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+    .dash-hero-banner {
+      position: relative; border-radius: 22px; overflow: hidden; height: 120px;
+      border: 1px solid var(--line); margin-bottom: 1.25rem; box-shadow: var(--sh-1);
+    }
+    .dash-hero-banner img.bg { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .dash-hero-banner-overlay {
+      position: absolute; inset: 0; background: linear-gradient(90deg, rgba(12,10,9,.82) 0%, rgba(12,10,9,.35) 65%, rgba(12,10,9,.65) 100%);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 1.4rem; color: var(--cream);
+    }
     .dash-top {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
       gap: 1rem; margin-bottom: 1.5rem;
@@ -63,7 +78,7 @@
 
     <header class="wg-nav" data-scrolled="true">
       <a class="wg-brand" href="/#overview">
-        <img class="wg-brand-ava" src="/assets/kiki-avatar.png" alt="KIKI Logo" />
+        <img class="wg-brand-ava" src="/assets/kiki-avatar.png?v=3" alt="KIKI Logo" />
         <span>KIKI</span>
         <span class="wg-brand-dot"></span>
       </a>
@@ -85,9 +100,11 @@
       <!-- 1. Strict Connect Discord Gate (Shown ONLY when not connected) -->
       <section id="connectGate" style="display:none;">
         <div class="connect-gate">
-          <div class="connect-ava"><img src="/assets/kiki-avatar.png" alt="KIKI" /></div>
-          <p class="v2-kicker" style="justify-content:center;"><span>Private Server Control</span></p>
-          <h1 style="margin:.6rem 0 .5rem;font-size:1.85rem;letter-spacing:-.03em;">Connect your <span class="w2-em">Discord</span></h1>
+          <img class="connect-banner-cover" src="/assets/kiki-banner.png?v=3" alt="KIKI Banner" />
+          <div class="connect-body">
+            <div class="connect-ava"><img src="/assets/kiki-avatar.png?v=3" alt="KIKI" /></div>
+            <p class="v2-kicker" style="justify-content:center;"><span>Private Server Control</span></p>
+            <h1 style="margin:.6rem 0 .5rem;font-size:1.85rem;letter-spacing:-.03em;">Connect your <span class="w2-em">Discord</span></h1>
           <p style="margin:0 0 1.35rem;font-size:.92rem;color:var(--ink-2);line-height:1.55;">
             Sign in with Discord to access the Dashboard. Only servers where you are joined and are the <b>Owner</b> or <b>added KIKI</b> will appear.
           </p>
@@ -114,11 +131,24 @@
           </div>
 
           <p id="otpError" style="color:var(--coral-deep);font-size:.84rem;margin:.85rem 0 0;display:none;"></p>
+          </div>
         </div>
       </section>
 
       <!-- 2. Authenticated Dashboard Workspace (Strictly hidden until Discord is connected) -->
       <section id="dashWorkspace" style="display:none;">
+        <div class="dash-hero-banner">
+          <img class="bg" src="/assets/kiki-banner.png?v=3" alt="KIKI Banner" />
+          <div class="dash-hero-banner-overlay">
+            <div style="display:flex;align-items:center;gap:.85rem;">
+              <img src="/assets/kiki-avatar.png?v=3" alt="KIKI Logo" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:2px solid var(--coral);" />
+              <div>
+                <b style="font-size:1.08rem;display:block;letter-spacing:-.02em;">KIKI Dashboard</b>
+                <small style="color:var(--cream-2);font-size:.8rem;">Music • Anti-Nuke • Voice Master • Logging</small>
+              </div>
+            </div>
+          </div>
+        </div>
         <div class="dash-top">
           <div>
             <p class="v2-kicker"><span>KIKI Dashboard</span> Your Servers Only</p>
@@ -306,7 +336,7 @@
           <div style="padding:1.1rem;border-radius:18px;border:1px solid var(--line);background:var(--p1);margin-bottom:1.1rem;">
             <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between;">
               <div style="display:flex;gap:.9rem;align-items:center;">
-                <img src="${cur?.thumbnail || '/assets/kiki-avatar.png'}" style="width:58px;height:58px;border-radius:14px;object-fit:cover;border:1px solid var(--line);" alt="Track" />
+                <img src="${cur?.thumbnail || '/assets/kiki-avatar.png?v=3'}" style="width:58px;height:58px;border-radius:14px;object-fit:cover;border:1px solid var(--line);" alt="Track" />
                 <div>
                   <b style="font-size:1rem;display:block;">${cur ? cur.title : 'No song currently playing'}</b>
                   <small style="color:var(--ink-2);">${cur ? `${cur.author} • ${cur.durationText} • VC: ${ms.voiceChannelName || 'Connected'}` : 'Type &play &lt;song name&gt; in Discord or play directly below'}</small>

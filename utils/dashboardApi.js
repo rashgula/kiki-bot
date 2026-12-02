@@ -116,8 +116,8 @@ function getPublicStats(client, req = null) {
     categories,
     inviteUrl: KIKI.getBotInviteUrl(botId),
     dashboardUrl: `${baseUrl}/dashboard`,
-    avatarUrl: '/assets/kiki-avatar.png',
-    bannerUrl: '/assets/kiki-banner.png'
+    avatarUrl: '/assets/kiki-avatar.png?v=3',
+    bannerUrl: '/assets/kiki-banner.png?v=3'
   };
 }
 
@@ -283,7 +283,7 @@ function buildSanitizedGuildConfig(guild, cfg) {
     id: guild.id,
     name: guild.name,
     memberCount: guild.memberCount || 0,
-    iconUrl: guild.iconURL({ size: 128, extension: 'png' }) || '/assets/kiki-avatar.png',
+    iconUrl: guild.iconURL({ size: 128, extension: 'png' }) || '/assets/kiki-avatar.png?v=3',
     summary: {
       masterAntinuke: Boolean(gData.master_antinuke ?? cfg.master_antinuke),
       antinuke: Boolean(gData.antinuke ?? cfg.antinuke),
@@ -375,13 +375,13 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
 
   // ── 1. Static Assets (Logo, Banner, Favicon, Stylesheet) ────────
   if (method === 'GET' && (pathname === '/assets/kiki-avatar.png' || pathname === '/favicon.png' || pathname === '/favicon.ico')) {
-    if (serveFileWithType(res, path.join(ASSETS_DIR, 'kiki-avatar.png'), 'image/png', 'public, max-age=86400')) return true;
+    if (serveFileWithType(res, path.join(ASSETS_DIR, 'kiki-avatar.png'), 'image/png', 'public, max-age=300, must-revalidate')) return true;
   }
   if (method === 'GET' && pathname === '/assets/kiki-banner.png') {
-    if (serveFileWithType(res, path.join(ASSETS_DIR, 'kiki-banner.png'), 'image/png', 'public, max-age=86400')) return true;
+    if (serveFileWithType(res, path.join(ASSETS_DIR, 'kiki-banner.png'), 'image/png', 'public, max-age=300, must-revalidate')) return true;
   }
   if (method === 'GET' && pathname === '/styles/kiki.css') {
-    if (serveFileWithType(res, path.join(PUBLIC_DIR, 'waguri-kiki.css'), 'text/css; charset=utf-8', 'public, max-age=300')) return true;
+    if (serveFileWithType(res, path.join(PUBLIC_DIR, 'waguri-kiki.css'), 'text/css; charset=utf-8', 'public, max-age=300, must-revalidate')) return true;
   }
 
   // ── 2. Public Website Pages ─────────────────────────────────────
