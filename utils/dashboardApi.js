@@ -4,6 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const axios = require('axios');
 const { PermissionsBitField, ChannelType, AuditLogEvent } = require('discord.js');
 const KIKI = require('./kiki.js');
@@ -12,6 +13,7 @@ const DevAccess = require('./devAccess.js');
 const DevSecrets = require('./devSecrets.js');
 const CloudSync = require('./cloudSync.js');
 const MusicEngine = require('./musicEngine.js');
+const HumanVerify = require('./humanVerify.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const PUBLIC_DIR = path.join(REPO_ROOT, 'public');
@@ -19,7 +21,9 @@ const ASSETS_DIR = path.join(REPO_ROOT, 'assets');
 const REGISTRY_FILE = path.join(REPO_ROOT, 'kiki all cmd', 'commands_registry.json');
 
 const DASH_COOKIE_NAME = 'kiki_dash_sess';
-const OTP_CHALLENGES = new Map(); // userId -> { codeHash, expiresAt, attempts, discordTag }
+const OTP_CHALLENGES = new Map(); // userId -> { codeHash, expiresAt, attempts, discordTag, avatarUrl }
+const DISCORD_VERIFY_CHALLENGES = new Map(); // verifyToken -> { code, numericCode, ipHash, expiresAt, verifiedUser }
+const DISCORD_VERIFY_CODES = new Map();      // code -> verifyToken
 let cachedRegistry = null;
 let cachedRegistryAt = 0;
 
@@ -150,9 +154,12 @@ function clearSessionCookie() {
   return `${DASH_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
 
-function createDashSession(userId, discordTag) {
+function createDashSession(userId, discordTag, avatarUrl = '') {
   const exp = Date.now() + 7 * 24 * 60 * 60 * 1000;
-  const payload = Buffer.from(JSON.stringify({ uid: String(userId), tag: String(discordTag || userId), exp }), 'utf8').toString('base64url');
+  const payload = Buffer.from(
+    JSON.stringify({ uid: String(userId), tag: String(discordTag || userId), ava: String(avatarUrl || ''), exp }),
+    'utf8'
+  ).toString('base64url');
   return {
     cookieValue: DevSecrets.signPayload(payload),
     maxAgeSec: 7 * 24 * 60 * 60
@@ -166,10 +173,74 @@ function verifyDashSession(rawCookie) {
   try {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
     if (!parsed?.uid || !parsed?.exp || Date.now() > parsed.exp) return null;
-    return { discordId: String(parsed.uid), discordTag: String(parsed.tag || parsed.uid), expiresAt: parsed.exp };
+    return {
+      discordId: String(parsed.uid),
+      discordTag: String(parsed.tag || parsed.uid),
+      avatarUrl: String(parsed.ava || ''),
+      expiresAt: parsed.exp
+    };
   } catch {
     return null;
   }
+}
+
+function getOAuthClientId(client) {
+  return process.env.CLIENT_ID || client?.user?.id || '1571080458404503684';
+}
+
+function hasDashboardOAuth(client) {
+  const clientId = getOAuthClientId(client);
+  const secret = DevAccess.getSecretFromEnvOrVault('DISCORD_CLIENT_SECRET', 'discordClientSecretEnc');
+  return Boolean(clientId && secret);
+}
+
+function pruneDiscordVerifyChallenges() {
+  const now = Date.now();
+  for (const [token, rec] of DISCORD_VERIFY_CHALLENGES.entries()) {
+    if (!rec || now > rec.expiresAt) {
+      if (rec?.code) DISCORD_VERIFY_CODES.delete(rec.code);
+      if (rec?.numericCode) DISCORD_VERIFY_CODES.delete(rec.numericCode);
+      DISCORD_VERIFY_CHALLENGES.delete(token);
+    }
+  }
+}
+
+function completeDiscordVerifyCode(rawCode, discordUser) {
+  pruneDiscordVerifyChallenges();
+  if (!discordUser?.id) return { ok: false, error: 'Missing Discord user.' };
+
+  let normalized = String(rawCode || '').trim().toUpperCase().replace(/\s+/g, '');
+  if (/^\d{6}$/.test(normalized)) {
+    normalized = `KIKI-${normalized}`;
+  }
+  const verifyToken = DISCORD_VERIFY_CODES.get(normalized);
+  if (!verifyToken) {
+    return { ok: false, error: 'Verification code nahi mila ya expire ho chuka hai. Dashboard se naya code generate karein.' };
+  }
+
+  const rec = DISCORD_VERIFY_CHALLENGES.get(verifyToken);
+  if (!rec || Date.now() > rec.expiresAt) {
+    DISCORD_VERIFY_CODES.delete(normalized);
+    DISCORD_VERIFY_CHALLENGES.delete(verifyToken);
+    return { ok: false, error: 'Verification code expire ho gaya hai. Dashboard se naya code generate karein.' };
+  }
+  if (rec.verifiedUser) {
+    return { ok: false, error: 'Yeh code pehle hi verify ho chuka hai.' };
+  }
+
+  const discordTag = discordUser.discriminator && discordUser.discriminator !== '0'
+    ? `${discordUser.username}#${discordUser.discriminator}`
+    : (discordUser.tag || discordUser.username || String(discordUser.id));
+  const avatarUrl = typeof discordUser.displayAvatarURL === 'function'
+    ? discordUser.displayAvatarURL({ size: 128, extension: 'png' })
+    : '';
+
+  rec.verifiedUser = {
+    discordId: String(discordUser.id),
+    discordTag,
+    avatarUrl
+  };
+  return { ok: true, discordTag };
 }
 
 const auditAdderCache = new Map(); // guildId -> { adderId, checkedAt }
@@ -448,21 +519,33 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     const session = verifyDashSession(cookies[DASH_COOKIE_NAME]);
 
     if (method === 'GET' && pathname === '/api/dashboard/me') {
-      const hasOAuth = DevAccess.hasOAuthConfigured();
+      const hasOAuth = hasDashboardOAuth(client);
+      const botId = getOAuthClientId(client);
+      const inviteUrl = KIKI.getBotInviteUrl(botId);
       if (!session) {
         return sendJson(res, 200, {
           authenticated: false,
           hasOAuth,
-          inviteUrl: KIKI.getBotInviteUrl(client?.user?.id || process.env.CLIENT_ID || '1571080458404503684')
+          humanVerifyRequired: true,
+          botId,
+          prefix: config.PREFIX || '&',
+          inviteUrl
         }), true;
       }
       const accessibleGuilds = await getAccessibleGuildsForUser(client, session.discordId);
       return sendJson(res, 200, {
         authenticated: true,
         hasOAuth,
-        user: { discordId: session.discordId, discordTag: session.discordTag },
+        humanVerifyRequired: true,
+        botId,
+        prefix: config.PREFIX || '&',
+        user: {
+          discordId: session.discordId,
+          discordTag: session.discordTag,
+          avatarUrl: session.avatarUrl || '/assets/kiki-avatar.png?v=3'
+        },
         manageableGuildIds: accessibleGuilds.map(g => g.id),
-        inviteUrl: KIKI.getBotInviteUrl(client?.user?.id || process.env.CLIENT_ID || '1571080458404503684')
+        inviteUrl
       }), true;
     }
 
@@ -475,15 +558,119 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       return sendJson(res, 200, { guilds }), true;
     }
 
-    // Optional 1-click Discord OAuth2 flow for Dashboard (when DISCORD_CLIENT_SECRET is set)
+    // ── Human Verification Endpoints (PNG Puzzle Slider & Security Code) ──
+    if (method === 'GET' && pathname === '/api/dashboard/auth/human/challenge') {
+      if (isRateLimited(ip, 50, 60000)) {
+        return sendJson(res, 429, { error: 'Too many verification requests. Wait a moment.' }), true;
+      }
+      const mode = reqUrl.searchParams.get('mode') || 'slider';
+      return sendJson(res, 200, HumanVerify.createChallenge(mode, ip)), true;
+    }
+
+    if (method === 'POST' && pathname === '/api/dashboard/auth/human/verify') {
+      if (isRateLimited(ip, 45, 60000)) {
+        return sendJson(res, 429, { error: 'Too many attempts. Wait a minute.' }), true;
+      }
+      const body = await readJsonBody(req);
+      const out = HumanVerify.verifyChallenge(body, ip);
+      if (!out.valid) {
+        return sendJson(res, 400, { error: out.error }), true;
+      }
+      return sendJson(res, 200, {
+        success: true,
+        humanToken: out.humanToken,
+        expiresInSec: out.expiresInSec
+      }), true;
+    }
+
+    // ── Option A: Login / Verify via Discord Account (&verify code or OAuth2) ──
+    if (method === 'POST' && pathname === '/api/dashboard/auth/discord-verify/start') {
+      if (isRateLimited(ip, 15, 60000)) {
+        return sendJson(res, 429, { error: 'Too many verification requests. Please wait a minute.' }), true;
+      }
+      const body = await readJsonBody(req);
+      const hv = HumanVerify.verifyAndUseHumanToken(body.humanToken, ip, { consume: true, exhaust: true });
+      if (!hv.valid) {
+        return sendJson(res, 403, { error: hv.error, requireHumanVerify: true }), true;
+      }
+
+      pruneDiscordVerifyChallenges();
+      const numericCode = String(crypto.randomInt(100000, 999999));
+      const code = `KIKI-${numericCode}`;
+      const verifyToken = DevSecrets.generateToken(24);
+      const now = Date.now();
+      const ttlMs = 5 * 60 * 1000;
+
+      DISCORD_VERIFY_CHALLENGES.set(verifyToken, {
+        code,
+        numericCode,
+        ipHash: DevSecrets.hashToken(String(ip || 'unknown')),
+        createdAt: now,
+        expiresAt: now + ttlMs,
+        verifiedUser: null
+      });
+      DISCORD_VERIFY_CODES.set(code, verifyToken);
+
+      const prefix = config.PREFIX || '&';
+      return sendJson(res, 200, {
+        success: true,
+        verifyToken,
+        code,
+        commandHint: `${prefix}verify ${code}`,
+        dmHint: `verify ${code}`,
+        slashHint: `/verify code:${code}`,
+        botId: getOAuthClientId(client),
+        expiresInSec: Math.floor(ttlMs / 1000)
+      }), true;
+    }
+
+    if (method === 'GET' && pathname === '/api/dashboard/auth/discord-verify/status') {
+      pruneDiscordVerifyChallenges();
+      const verifyToken = reqUrl.searchParams.get('token') || '';
+      const rec = DISCORD_VERIFY_CHALLENGES.get(verifyToken);
+      if (!rec || Date.now() > rec.expiresAt) {
+        DISCORD_VERIFY_CHALLENGES.delete(verifyToken);
+        return sendJson(res, 404, { error: 'Verification code expire ho chuka hai. Naya code generate karein.' }), true;
+      }
+      if (rec.ipHash !== DevSecrets.hashToken(String(ip || 'unknown'))) {
+        return sendJson(res, 403, { error: 'Verification session mismatch.' }), true;
+      }
+      if (!rec.verifiedUser) {
+        return sendJson(res, 200, {
+          verified: false,
+          pending: true,
+          expiresInSec: Math.max(1, Math.ceil((rec.expiresAt - Date.now()) / 1000))
+        }), true;
+      }
+
+      const vu = rec.verifiedUser;
+      DISCORD_VERIFY_CODES.delete(rec.code);
+      DISCORD_VERIFY_CHALLENGES.delete(verifyToken);
+
+      const sess = createDashSession(vu.discordId, vu.discordTag, vu.avatarUrl);
+      const accessible = await getAccessibleGuildsForUser(client, vu.discordId);
+      return sendJson(res, 200, {
+        verified: true,
+        user: vu,
+        manageableGuildIds: accessible.map(g => g.id)
+      }, { 'Set-Cookie': buildSessionCookie(req, sess.cookieValue, sess.maxAgeSec) }), true;
+    }
+
+    // 1-click Discord OAuth2 flow for Dashboard (when DISCORD_CLIENT_SECRET is set)
     if (method === 'GET' && pathname === '/api/dashboard/auth/oauth/url') {
-      const clientId = process.env.CLIENT_ID;
+      const humanToken = reqUrl.searchParams.get('humanToken') || '';
+      const hv = HumanVerify.verifyAndUseHumanToken(humanToken, ip, { consume: true, exhaust: true });
+      if (!hv.valid) {
+        return sendJson(res, 403, { error: hv.error, requireHumanVerify: true }), true;
+      }
+
+      const clientId = getOAuthClientId(client);
       const secret = DevAccess.getSecretFromEnvOrVault('DISCORD_CLIENT_SECRET', 'discordClientSecretEnc');
       if (!clientId || !secret) {
-        return sendJson(res, 400, { error: 'Discord OAuth2 secret is not configured. Use Bot DM Verification below.' }), true;
+        return sendJson(res, 400, { error: 'Discord OAuth2 secret abhi server par set nahi hai. Neeche "Verify Discord Account via Bot" ya "Login with User ID (OTP)" use karein.' }), true;
       }
       const redirectUri = `${DevAccess.getDashboardBaseUrl(req)}/api/dashboard/auth/oauth/callback`;
-      const state = DevSecrets.signPayload(Buffer.from(JSON.stringify({ ts: Date.now() })).toString('base64url'));
+      const state = DevSecrets.signPayload(Buffer.from(JSON.stringify({ ts: Date.now(), nonce: crypto.randomBytes(8).toString('hex') })).toString('base64url'));
       const params = new URLSearchParams({
         client_id: clientId,
         redirect_uri: redirectUri,
@@ -495,68 +682,114 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     }
 
     if (method === 'GET' && pathname === '/api/dashboard/auth/oauth/callback') {
+      const oauthError = reqUrl.searchParams.get('error');
+      if (oauthError) {
+        res.writeHead(302, { Location: `/dashboard?auth_error=${encodeURIComponent(oauthError)}`, 'Cache-Control': 'no-store' });
+        res.end();
+        return true;
+      }
       const code = reqUrl.searchParams.get('code');
       const state = reqUrl.searchParams.get('state');
       if (!code || !state) return sendJson(res, 400, { error: 'Missing OAuth code or state.' }), true;
       const payloadB64 = DevSecrets.verifySignedPayload(state);
       if (!payloadB64) return sendJson(res, 400, { error: 'Invalid OAuth state.' }), true;
+      try {
+        const st = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+        if (!st?.ts || Date.now() - st.ts > 10 * 60 * 1000) {
+          res.writeHead(302, { Location: '/dashboard?auth_error=oauth_expired', 'Cache-Control': 'no-store' });
+          res.end();
+          return true;
+        }
+      } catch {
+        return sendJson(res, 400, { error: 'Malformed OAuth state.' }), true;
+      }
 
-      const clientId = process.env.CLIENT_ID;
+      const clientId = getOAuthClientId(client);
       const clientSecret = DevAccess.getSecretFromEnvOrVault('DISCORD_CLIENT_SECRET', 'discordClientSecretEnc');
       const redirectUri = `${DevAccess.getDashboardBaseUrl(req)}/api/dashboard/auth/oauth/callback`;
+      if (!clientSecret) {
+        res.writeHead(302, { Location: '/dashboard?auth_error=oauth_not_configured', 'Cache-Control': 'no-store' });
+        res.end();
+        return true;
+      }
 
-      const tokenRes = await axios.post(
-        'https://discord.com/api/oauth2/token',
-        new URLSearchParams({
-          client_id: clientId,
-          client_secret: clientSecret,
-          grant_type: 'authorization_code',
-          code: String(code),
-          redirect_uri: redirectUri
-        }).toString(),
-        { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 10000 }
-      );
-      const userRes = await axios.get('https://discord.com/api/users/@me', {
-        headers: { Authorization: `Bearer ${tokenRes.data.access_token}` },
-        timeout: 10000
-      });
-      const dUser = userRes.data;
-      const discordId = String(dUser.id);
-      const discordTag = dUser.discriminator && dUser.discriminator !== '0'
-        ? `${dUser.username}#${dUser.discriminator}`
-        : dUser.username;
+      try {
+        const tokenRes = await axios.post(
+          'https://discord.com/api/oauth2/token',
+          new URLSearchParams({
+            client_id: clientId,
+            client_secret: clientSecret,
+            grant_type: 'authorization_code',
+            code: String(code),
+            redirect_uri: redirectUri
+          }).toString(),
+          { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 10000 }
+        );
+        const userRes = await axios.get('https://discord.com/api/users/@me', {
+          headers: { Authorization: `Bearer ${tokenRes.data.access_token}` },
+          timeout: 10000
+        });
+        const dUser = userRes.data;
+        const discordId = String(dUser.id);
+        const discordTag = dUser.discriminator && dUser.discriminator !== '0'
+          ? `${dUser.username}#${dUser.discriminator}`
+          : dUser.username;
+        const avatarUrl = dUser.avatar
+          ? `https://cdn.discordapp.com/avatars/${discordId}/${dUser.avatar}.${String(dUser.avatar).startsWith('a_') ? 'gif' : 'png'}?size=128`
+          : '';
 
-      const sess = createDashSession(discordId, discordTag);
-      res.writeHead(302, {
-        Location: '/dashboard',
-        'Set-Cookie': buildSessionCookie(req, sess.cookieValue, sess.maxAgeSec),
-        'Cache-Control': 'no-store'
-      });
-      res.end();
-      return true;
+        const sess = createDashSession(discordId, discordTag, avatarUrl);
+        res.writeHead(302, {
+          Location: '/dashboard',
+          'Set-Cookie': buildSessionCookie(req, sess.cookieValue, sess.maxAgeSec),
+          'Cache-Control': 'no-store'
+        });
+        res.end();
+        return true;
+      } catch (oauthErr) {
+        console.error('[DASHBOARD OAUTH CALLBACK ERROR]', oauthErr?.response?.data || oauthErr.message);
+        res.writeHead(302, { Location: '/dashboard?auth_error=oauth_failed', 'Cache-Control': 'no-store' });
+        res.end();
+        return true;
+      }
     }
 
+    // ── Option B: Login with User ID / Username (Bot DM OTP) ──────────────
     if (method === 'POST' && pathname === '/api/dashboard/auth/send-otp') {
       if (isRateLimited(ip, 15, 60000)) {
         return sendJson(res, 429, { error: 'Too many requests. Please wait a minute.' }), true;
       }
       const body = await readJsonBody(req);
+      const hvCheck = HumanVerify.verifyAndUseHumanToken(body.humanToken, ip, { consume: false });
+      if (!hvCheck.valid) {
+        return sendJson(res, 403, { error: hvCheck.error, requireHumanVerify: true }), true;
+      }
+
       const user = await resolveTargetUserForOtp(client, body.identifier);
       if (!user) {
-        return sendJson(res, 404, { error: 'Discord user nahi mila! Apna Discord User ID ya exact username dalein (server me KIKI ke sath hona chahiye).' }), true;
+        const retryState = HumanVerify.verifyAndUseHumanToken(body.humanToken, ip, { consume: true, exhaust: false });
+        return sendJson(res, 404, {
+          error: 'Discord user nahi mila! Apna Discord User ID ya exact username dalein (server me KIKI ke sath hona chahiye).',
+          requireHumanVerify: retryState.remainingUses <= 0
+        }), true;
       }
 
       const accessible = await getAccessibleGuildsForUser(client, user.id);
       if (accessible.length === 0) {
+        HumanVerify.verifyAndUseHumanToken(body.humanToken, ip, { consume: true, exhaust: true });
         return sendJson(res, 403, { error: 'Aap aise kisi server me joined nahi hain jisme aap Owner hon ya aapne KIKI bot add kiya ho.' }), true;
       }
 
       const code = DevSecrets.generateOtp();
+      const avatarUrl = typeof user.displayAvatarURL === 'function'
+        ? user.displayAvatarURL({ size: 128, extension: 'png' })
+        : '';
       OTP_CHALLENGES.set(user.id, {
         codeHash: DevSecrets.hashToken(`${user.id}:${code}`),
         expiresAt: Date.now() + 10 * 60 * 1000,
         attempts: 0,
-        discordTag: user.tag || user.username
+        discordTag: user.tag || user.username,
+        avatarUrl
       });
 
       try {
@@ -567,8 +800,11 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
             `*(Expires in 10 minutes • Your Owned/Added Servers: ${accessible.length})*`
         });
       } catch (e) {
-        return sendJson(res, 400, { error: 'Aapke Discord DMs band (closed) hain! Server privacy settings me DMs allow karein.' }), true;
+        return sendJson(res, 400, { error: 'Aapke Discord DMs band (closed) hain! Server privacy settings me DMs allow karein ya "Verify Discord Account" tab use karein.' }), true;
       }
+
+      // Consume the human pass cleanly once OTP is dispatched
+      HumanVerify.verifyAndUseHumanToken(body.humanToken, ip, { consume: true, exhaust: true });
 
       return sendJson(res, 200, {
         success: true,
@@ -601,12 +837,12 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       }
 
       OTP_CHALLENGES.delete(userId);
-      const sess = createDashSession(userId, rec.discordTag);
+      const sess = createDashSession(userId, rec.discordTag, rec.avatarUrl || '');
       const accessible = await getAccessibleGuildsForUser(client, userId);
 
       return sendJson(res, 200, {
         success: true,
-        user: { discordId: userId, discordTag: rec.discordTag },
+        user: { discordId: userId, discordTag: rec.discordTag, avatarUrl: rec.avatarUrl || '/assets/kiki-avatar.png?v=3' },
         manageableGuildIds: accessible.map(g => g.id)
       }, { 'Set-Cookie': buildSessionCookie(req, sess.cookieValue, sess.maxAgeSec) }), true;
     }
@@ -792,5 +1028,6 @@ module.exports = {
   handlePublicOrDashboardRequest,
   getPublicStats,
   getAllPublicCommands,
-  syncBotProfileBio
+  syncBotProfileBio,
+  completeDiscordVerifyCode
 };

@@ -5,7 +5,21 @@ const KIKI = require('../utils/kiki.js');
 module.exports = {
   name: 'messageCreate',
   async execute(message, client) {
-    if (message.author.bot || !message.guild) return;
+    if (message.author.bot) return;
+    if (!message.guild) {
+      const dmText = (message.content || '').trim();
+      const dmMatch = dmText.match(/^(?:[!&/?])?(?:verify|dashverify|verifyaccount|linkdiscord)(?:\s+(\S+))?/i);
+      if (dmMatch) {
+        try {
+          const verifyCmd = require('../commands/utility/verify.js');
+          const dmArgs = dmMatch[1] ? [dmMatch[1]] : [];
+          await verifyCmd.run(message, dmArgs, client);
+        } catch (err) {
+          console.error('[DM VERIFY ERROR]', err);
+        }
+      }
+      return;
+    }
 
     // ── CACHE MESSAGE FOR ACCURATE DELETE & EDIT LOGS ────────────
     try {

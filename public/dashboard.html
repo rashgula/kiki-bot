@@ -8,21 +8,109 @@
   <link rel="stylesheet" href="/styles/kiki.css?v=3" />
   <style>
     .connect-gate {
-      max-width: 500px; margin: 2.5vh auto 0; background: #fffdf9;
+      max-width: 540px; margin: 2vh auto 0; background: #fffdf9;
       border: 1px solid var(--line); border-radius: 26px; overflow: hidden;
       box-shadow: var(--sh-2); text-align: center;
     }
     .connect-banner-cover {
-      width: 100%; height: 138px; object-fit: cover; display: block;
+      width: 100%; height: 132px; object-fit: cover; display: block;
       border-bottom: 1px solid var(--line);
     }
-    .connect-body { padding: 0 2rem 2.1rem; }
+    .connect-body { padding: 0 1.85rem 2rem; }
     .connect-ava {
-      width: 84px; height: 84px; margin: -42px auto 1rem; border-radius: 50%;
+      width: 82px; height: 82px; margin: -41px auto .9rem; border-radius: 50%;
       padding: 4px; background: #fff; box-shadow: var(--sh-2); border: 2px solid var(--coral);
       position: relative; z-index: 2;
     }
     .connect-ava img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+    .auth-mode-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: .45rem;
+      padding: .36rem; border-radius: 16px; background: var(--p1);
+      border: 1px solid var(--line); margin-bottom: 1rem;
+    }
+    .auth-mode-tab {
+      border: 1px solid transparent; background: transparent; color: var(--ink-2);
+      border-radius: 12px; padding: .62rem .75rem; font-size: .85rem; font-weight: 700;
+      cursor: pointer; transition: all .2s var(--ease); display: flex; flex-direction: column;
+      align-items: center; gap: .12rem; line-height: 1.25;
+    }
+    .auth-mode-tab small { font-size: .68rem; font-weight: 500; opacity: .82; }
+    .auth-mode-tab.is-active {
+      background: #fff; color: var(--coral-ink); border-color: var(--line-2); box-shadow: var(--sh-1);
+    }
+    .auth-or-divider {
+      display: flex; align-items: center; gap: .65rem; margin: .85rem 0;
+      font-family: var(--mono); font-size: .68rem; text-transform: uppercase;
+      letter-spacing: .12em; color: var(--ink-3);
+    }
+    .auth-or-divider::before, .auth-or-divider::after {
+      content: ""; flex: 1; height: 1px; background: var(--line);
+    }
+    .hv-box {
+      border: 1px solid var(--line-2); background: var(--p1); border-radius: 16px;
+      padding: .9rem 1rem; text-align: left; margin-bottom: 1rem;
+      transition: border-color .25s, box-shadow .25s, background .25s;
+    }
+    .hv-box.is-verified { border-color: #3d8b5766; background: #eef7f0; }
+    .hv-box.is-attention {
+      border-color: var(--coral); box-shadow: 0 0 0 4px var(--coral-tint);
+      animation: hvShake .35s ease;
+    }
+    @keyframes hvShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      75% { transform: translateX(5px); }
+    }
+    .hv-head {
+      display: flex; justify-content: space-between; align-items: center; gap: .5rem;
+      margin-bottom: .65rem;
+    }
+    .hv-title { font-size: .82rem; font-weight: 700; display: flex; align-items: center; gap: .4rem; color: var(--ink); }
+    .hv-actions { display: flex; gap: .35rem; align-items: center; }
+    .hv-mini-btn {
+      border: 1px solid var(--line); background: #fff; color: var(--ink-2);
+      border-radius: 8px; padding: .24rem .52rem; font-size: .72rem; font-weight: 600; cursor: pointer;
+    }
+    .hv-mini-btn:hover { border-color: var(--coral); color: var(--coral-ink); }
+    .hv-stage {
+      position: relative; width: 100%; max-width: 310px; margin: 0 auto .65rem;
+      border-radius: 12px; overflow: hidden; border: 1px solid var(--line-2);
+      background: #191310; user-select: none; -webkit-user-select: none;
+    }
+    .hv-bg-img { width: 100%; height: auto; display: block; pointer-events: none; }
+    .hv-piece-img {
+      position: absolute; height: auto; display: block; pointer-events: none;
+      filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .55));
+    }
+    .hv-slider-wrap { max-width: 310px; margin: 0 auto; }
+    .hv-range {
+      width: 100%; accent-color: var(--coral); cursor: grab; height: 28px; display: block;
+    }
+    .hv-range:active { cursor: grabbing; }
+    .hv-hint { font-size: .75rem; color: var(--ink-2); margin: .2rem 0 0; text-align: center; }
+    .hv-code-row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+    .hv-code-img {
+      border-radius: 10px; border: 1px solid var(--line); height: 50px; width: auto; display: block;
+    }
+    .verify-code-card {
+      background: var(--p1); border: 1px solid var(--line-2); border-radius: 16px;
+      padding: .95rem 1rem; text-align: left; display: flex; flex-direction: column; gap: .65rem;
+    }
+    .cmd-copy-box {
+      display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+      background: #1c1512; color: var(--cream); padding: .58rem .8rem; border-radius: 10px;
+      font-family: var(--mono); font-size: .84rem;
+    }
+    .cmd-copy-box button {
+      border: 1px solid #ffffff30; background: #ffffff14; color: #fff; border-radius: 7px;
+      padding: .24rem .55rem; font-size: .72rem; cursor: pointer; font-weight: 600; flex: none;
+    }
+    .cmd-copy-box button:hover { background: var(--coral); border-color: var(--coral); }
+    .wg-btn-discord {
+      background: #5865F2; color: #fff; border: 1px solid #4752C4;
+      box-shadow: 0 8px 20px -10px #5865F299;
+    }
+    .wg-btn-discord:hover { background: #4752C4; color: #fff; }
     .dash-hero-banner {
       position: relative; border-radius: 22px; overflow: hidden; height: 120px;
       border: 1px solid var(--line); margin-bottom: 1.25rem; box-shadow: var(--sh-1);
@@ -104,33 +192,140 @@
           <div class="connect-body">
             <div class="connect-ava"><img src="/assets/kiki-avatar.png?v=3" alt="KIKI" /></div>
             <p class="v2-kicker" style="justify-content:center;"><span>Private Server Control</span></p>
-            <h1 style="margin:.6rem 0 .5rem;font-size:1.85rem;letter-spacing:-.03em;">Connect your <span class="w2-em">Discord</span></h1>
-          <p style="margin:0 0 1.35rem;font-size:.92rem;color:var(--ink-2);line-height:1.55;">
-            Sign in with Discord to access the Dashboard. Only servers where you are joined and are the <b>Owner</b> or <b>added KIKI</b> will appear.
-          </p>
+            <h1 style="margin:.55rem 0 .4rem;font-size:1.82rem;letter-spacing:-.03em;">Connect your <span class="w2-em">Discord</span></h1>
+            <p style="margin:0 0 1.15rem;font-size:.9rem;color:var(--ink-2);line-height:1.5;">
+              Choose <b>Login with User ID (OTP)</b> or <b>Verify Discord Account</b>. Only joined servers where you are <b>Owner</b> or <b>added KIKI</b> will appear.
+            </p>
 
-          <button class="wg-btn wg-btn-primary" id="oauthLoginBtn" style="width:100%;margin-bottom:.9rem;display:none;">
-            Connect with Discord (1-Click) →
-          </button>
-
-          <div id="otpStep1" style="display:flex;flex-direction:column;gap:.85rem;text-align:left;">
-            <div class="dash-field">
-              <label>Discord User ID or Username</label>
-              <input class="dash-input" id="otpIdentifier" placeholder="Enter your Discord ID or username" />
+            <!-- Login Mode Tabs -->
+            <div class="auth-mode-tabs" role="tablist" aria-label="Login Methods">
+              <button type="button" class="auth-mode-tab is-active" id="tabModeUserId" onclick="setLoginMode('userid')">
+                <span>🆔 Login with User ID</span>
+                <small>6-Digit OTP via Bot DM</small>
+              </button>
+              <button type="button" class="auth-mode-tab" id="tabModeDiscord" onclick="setLoginMode('discord')">
+                <span>🔗 Verify Discord Account</span>
+                <small>Login using Discord</small>
+              </button>
             </div>
-            <button class="wg-btn wg-btn-primary" id="sendOtpBtn" style="width:100%;">Verify via KIKI Bot DM →</button>
-          </div>
 
-          <div id="otpStep2" style="display:none;flex-direction:column;gap:.85rem;text-align:left;">
-            <p style="font-size:.86rem;color:var(--mint-i);background:var(--mint);padding:.65rem .85rem;border-radius:12px;margin:0;" id="otpSentMsg"></p>
-            <div class="dash-field">
-              <label>6-Digit Verification Code</label>
-              <input class="dash-input" id="otpCodeInput" placeholder="123456" maxlength="6" />
+            <!-- Interactive Human Verification Widget (Required before OTP or Discord Account Verify) -->
+            <div class="hv-box" id="humanVerifyBox">
+              <div class="hv-head">
+                <span class="hv-title" id="humanVerifyTitle">🛡️ Human Verification Required</span>
+                <div class="hv-actions" id="humanVerifyActions">
+                  <button type="button" class="hv-mini-btn" id="hvModeToggleBtn" onclick="toggleHumanMode()">Use Code</button>
+                  <button type="button" class="hv-mini-btn" id="hvRefreshBtn" onclick="loadHumanChallenge()" title="New Challenge">↻</button>
+                </div>
+              </div>
+
+              <div id="hvPendingBody">
+                <!-- Slider Mode -->
+                <div id="hvSliderPane">
+                  <div class="hv-stage">
+                    <img class="hv-bg-img" id="hvBgImg" alt="Human Verification Puzzle" />
+                    <img class="hv-piece-img" id="hvPieceImg" alt="Puzzle Piece" />
+                  </div>
+                  <div class="hv-slider-wrap">
+                    <input type="range" class="hv-range" id="hvSliderInput" min="0" max="244" value="10" aria-label="Slide puzzle piece to verify human" />
+                    <p class="hv-hint" id="hvSliderHint">Slide the glowing coral piece into the puzzle slot</p>
+                  </div>
+                </div>
+
+                <!-- Code Mode -->
+                <div id="hvCodePane" style="display:none;">
+                  <div class="hv-code-row">
+                    <img class="hv-code-img" id="hvCodeImg" alt="Security Code" />
+                    <input class="dash-input" id="hvCodeInput" placeholder="Enter 5-char code" maxlength="8" style="flex:1;min-width:120px;text-transform:uppercase;" />
+                    <button type="button" class="wg-btn wg-btn-primary wg-btn-sm" id="hvCodeSubmitBtn" onclick="submitHumanCode()">Check</button>
+                  </div>
+                  <p class="hv-hint" style="text-align:left;margin-top:.4rem;">Type the characters shown in the image to prove you are human.</p>
+                </div>
+
+                <p id="hvStatusMsg" style="font-size:.76rem;color:var(--coral-deep);margin:.45rem 0 0;display:none;"></p>
+              </div>
+
+              <div id="hvVerifiedBody" style="display:none;align-items:center;justify-content:space-between;gap:.6rem;">
+                <span style="font-size:.82rem;color:#246b3c;font-weight:700;">✅ Human check passed — ready to continue!</span>
+                <button type="button" class="hv-mini-btn" onclick="resetHumanVerification(true)">Reset</button>
+              </div>
             </div>
-            <button class="wg-btn wg-btn-primary" id="verifyOtpBtn" style="width:100%;">Unlock My Servers →</button>
-          </div>
 
-          <p id="otpError" style="color:var(--coral-deep);font-size:.84rem;margin:.85rem 0 0;display:none;"></p>
+            <!-- Panel 1: Login with User ID / Username (DM OTP) -->
+            <div id="panelUserIdLogin">
+              <div id="otpStep1" style="display:flex;flex-direction:column;gap:.82rem;text-align:left;">
+                <div class="dash-field">
+                  <label>Discord User ID or Username</label>
+                  <input class="dash-input" id="otpIdentifier" placeholder="Enter your Discord User ID or username" />
+                </div>
+                <button type="button" class="wg-btn wg-btn-primary" id="sendOtpBtn" style="width:100%;">Verify via KIKI Bot DM (OTP) →</button>
+              </div>
+
+              <div id="otpStep2" style="display:none;flex-direction:column;gap:.82rem;text-align:left;">
+                <p style="font-size:.86rem;color:var(--mint-i);background:var(--mint);padding:.65rem .85rem;border-radius:12px;margin:0;" id="otpSentMsg"></p>
+                <div class="dash-field">
+                  <label>6-Digit Verification Code</label>
+                  <input class="dash-input" id="otpCodeInput" placeholder="123456" maxlength="6" />
+                </div>
+                <div style="display:flex;gap:.55rem;">
+                  <button type="button" class="wg-btn wg-btn-primary" id="verifyOtpBtn" style="flex:1;">Unlock My Servers →</button>
+                  <button type="button" class="wg-btn wg-btn-ghost" onclick="backToOtpStep1()">Back</button>
+                </div>
+              </div>
+
+              <div class="auth-or-divider">or</div>
+              <button type="button" class="wg-btn wg-btn-ghost" style="width:100%;" onclick="setLoginMode('discord')">
+                🔗 Switch to Verify Discord Account
+              </button>
+            </div>
+
+            <!-- Panel 2: Login / Verify using Discord Account -->
+            <div id="panelDiscordLogin" style="display:none;text-align:left;">
+              <div style="display:flex;flex-direction:column;gap:.75rem;">
+                <button type="button" class="wg-btn wg-btn-discord" id="oauthLoginBtn" style="width:100%;display:none;">
+                  Login with Discord Account (1-Click OAuth2) →
+                </button>
+
+                <div id="discordBotVerifyStart">
+                  <button type="button" class="wg-btn wg-btn-primary" id="startDiscordVerifyBtn" style="width:100%;">
+                    🔗 Verify Discord Account via KIKI Bot →
+                  </button>
+                  <p style="font-size:.78rem;color:var(--ink-2);margin:.55rem 0 0;line-height:1.45;">
+                    No password or User ID required — get a 1-time verification command to run in Discord and unlock your account automatically.
+                  </p>
+                </div>
+
+                <div class="verify-code-card" id="discordBotVerifyPending" style="display:none;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;">
+                    <b style="font-size:.88rem;">Run this command in Discord:</b>
+                    <span class="role-tag" id="dvCountdownTag">Waiting...</span>
+                  </div>
+                  <div class="cmd-copy-box">
+                    <span id="dvPrefixCmd">&amp;verify KIKI-000000</span>
+                    <button type="button" onclick="copyVerifyCmd('dvPrefixCmd')">Copy</button>
+                  </div>
+                  <div style="font-size:.77rem;color:var(--ink-2);line-height:1.45;">
+                    Paste it in any server with KIKI, or send <code id="dvDmCmd">verify KIKI-000000</code> in
+                    <a id="dvBotDmLink" href="https://discord.com/users/1571080458404503684" target="_blank" rel="noopener" style="color:var(--coral-ink);font-weight:700;text-decoration:underline;">KIKI's DM ↗</a>.
+                  </div>
+                  <div style="display:flex;gap:.5rem;align-items:center;justify-content:space-between;">
+                    <span style="font-size:.76rem;color:var(--sage);font-weight:600;">⏳ Auto-checking Discord confirmation...</span>
+                    <button type="button" class="hv-mini-btn" onclick="cancelDiscordBotVerify()">Cancel</button>
+                  </div>
+                </div>
+
+                <p id="oauthSetupHint" style="display:none;font-size:.74rem;color:var(--ink-3);margin:.1rem 0 0;text-align:center;">
+                  1-Click OAuth2 activates automatically when <code>DISCORD_CLIENT_SECRET</code> is set; Bot Verification works immediately!
+                </p>
+              </div>
+
+              <div class="auth-or-divider">or</div>
+              <button type="button" class="wg-btn wg-btn-ghost" style="width:100%;" onclick="setLoginMode('userid')">
+                🆔 Login with User ID &amp; DM OTP
+              </button>
+            </div>
+
+            <p id="otpError" style="color:var(--coral-deep);font-size:.84rem;margin:.85rem 0 0;display:none;"></p>
           </div>
         </div>
       </section>
@@ -205,6 +400,36 @@
     let me = { authenticated: false };
     let activeTab = 'overview';
     let otpUserId = '';
+    let loginMode = 'userid';
+
+    // Human verification state
+    let hvMode = 'slider';
+    let hvChallenge = null;
+    let hvToken = '';
+    let hvStartedAt = 0;
+    let hvMoves = 0;
+    let hvVerifying = false;
+
+    // Discord bot verification poller
+    let dvPollTimer = null;
+    let dvToken = '';
+    let dvExpiresAt = 0;
+
+    function escHtml(v) {
+      return String(v || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function showAuthError(msg) {
+      const errEl = document.getElementById('otpError');
+      errEl.textContent = msg;
+      errEl.style.display = 'block';
+    }
+
+    function clearAuthError() {
+      const errEl = document.getElementById('otpError');
+      errEl.style.display = 'none';
+      errEl.textContent = '';
+    }
 
     function showToast(msg) {
       const t = document.getElementById('dashToast');
@@ -213,7 +438,180 @@
       setTimeout(() => t.style.display = 'none', 3200);
     }
 
+    window.setLoginMode = function(mode) {
+      loginMode = mode === 'discord' ? 'discord' : 'userid';
+      clearAuthError();
+      document.getElementById('tabModeUserId').classList.toggle('is-active', loginMode === 'userid');
+      document.getElementById('tabModeDiscord').classList.toggle('is-active', loginMode === 'discord');
+      document.getElementById('panelUserIdLogin').style.display = loginMode === 'userid' ? 'block' : 'none';
+      document.getElementById('panelDiscordLogin').style.display = loginMode === 'discord' ? 'block' : 'none';
+    };
+
+    window.backToOtpStep1 = function() {
+      clearAuthError();
+      document.getElementById('otpStep2').style.display = 'none';
+      document.getElementById('otpStep1').style.display = 'flex';
+      if (!hvToken) loadHumanChallenge();
+    };
+
+    function positionSliderPiece(x) {
+      if (!hvChallenge || hvChallenge.mode !== 'slider') return;
+      const pieceEl = document.getElementById('hvPieceImg');
+      pieceEl.style.left = `${(Number(x) / hvChallenge.bgWidth) * 100}%`;
+      pieceEl.style.top = `${(hvChallenge.pieceY / hvChallenge.bgHeight) * 100}%`;
+      pieceEl.style.width = `${(hvChallenge.pieceSize / hvChallenge.bgWidth) * 100}%`;
+    }
+
+    window.loadHumanChallenge = async function() {
+      hvToken = '';
+      hvChallenge = null;
+      hvStartedAt = Date.now();
+      hvMoves = 0;
+
+      const box = document.getElementById('humanVerifyBox');
+      box.classList.remove('is-verified', 'is-attention');
+      document.getElementById('humanVerifyTitle').textContent = '🛡️ Human Verification Required';
+      document.getElementById('humanVerifyActions').style.display = 'flex';
+      document.getElementById('hvPendingBody').style.display = 'block';
+      document.getElementById('hvVerifiedBody').style.display = 'none';
+      document.getElementById('hvStatusMsg').style.display = 'none';
+      document.getElementById('hvModeToggleBtn').textContent = hvMode === 'slider' ? 'Use Code' : 'Use Slider';
+
+      try {
+        const res = await fetch(`/api/dashboard/auth/human/challenge?mode=${encodeURIComponent(hvMode)}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Could not load challenge');
+        hvChallenge = data;
+        hvStartedAt = Date.now();
+        hvMoves = 0;
+
+        if (data.mode === 'code') {
+          document.getElementById('hvSliderPane').style.display = 'none';
+          document.getElementById('hvCodePane').style.display = 'block';
+          document.getElementById('hvCodeImg').src = data.codeImage;
+          document.getElementById('hvCodeInput').value = '';
+        } else {
+          document.getElementById('hvCodePane').style.display = 'none';
+          document.getElementById('hvSliderPane').style.display = 'block';
+          document.getElementById('hvBgImg').src = data.bgImage;
+          document.getElementById('hvPieceImg').src = data.pieceImage;
+          const slider = document.getElementById('hvSliderInput');
+          slider.max = String(data.maxSliderX || 244);
+          slider.value = '10';
+          positionSliderPiece(10);
+        }
+      } catch (e) {
+        const st = document.getElementById('hvStatusMsg');
+        st.textContent = e.message || 'Failed loading human verification.';
+        st.style.display = 'block';
+      }
+    };
+
+    window.toggleHumanMode = function() {
+      hvMode = hvMode === 'slider' ? 'code' : 'slider';
+      loadHumanChallenge();
+    };
+
+    window.resetHumanVerification = function(reload = true) {
+      hvToken = '';
+      if (reload) loadHumanChallenge();
+    };
+
+    function markHumanVerified(token) {
+      hvToken = token;
+      const box = document.getElementById('humanVerifyBox');
+      box.classList.add('is-verified');
+      box.classList.remove('is-attention');
+      document.getElementById('humanVerifyTitle').textContent = '🛡️ Human Verification Passed';
+      document.getElementById('humanVerifyActions').style.display = 'none';
+      document.getElementById('hvPendingBody').style.display = 'none';
+      document.getElementById('hvVerifiedBody').style.display = 'flex';
+      document.getElementById('hvStatusMsg').style.display = 'none';
+      clearAuthError();
+    }
+
+    async function verifyHumanSubmission(answer) {
+      if (!hvChallenge || hvVerifying || hvToken) return;
+      hvVerifying = true;
+      const st = document.getElementById('hvStatusMsg');
+      st.style.display = 'none';
+
+      try {
+        const res = await fetch('/api/dashboard/auth/human/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            challengeToken: hvChallenge.challengeToken,
+            answer,
+            elapsedMs: Date.now() - hvStartedAt,
+            movesCount: Math.max(hvMoves, hvMode === 'code' ? 2 : 0)
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.humanToken) {
+          st.textContent = data.error || 'Verification failed. Trying a fresh challenge...';
+          st.style.display = 'block';
+          setTimeout(() => loadHumanChallenge(), 700);
+          return;
+        }
+        markHumanVerified(data.humanToken);
+      } catch (e) {
+        st.textContent = 'Verification check failed. Please try again.';
+        st.style.display = 'block';
+      } finally {
+        hvVerifying = false;
+      }
+    }
+
+    window.submitHumanCode = function() {
+      const val = document.getElementById('hvCodeInput').value.trim();
+      if (!val) {
+        const st = document.getElementById('hvStatusMsg');
+        st.textContent = 'Enter the characters shown in the verification image.';
+        st.style.display = 'block';
+        return;
+      }
+      hvMoves = Math.max(hvMoves, 2);
+      verifyHumanSubmission(val);
+    };
+
+    function requireHumanPassOrHighlight() {
+      if (hvToken) return true;
+      const box = document.getElementById('humanVerifyBox');
+      box.classList.remove('is-attention');
+      void box.offsetWidth;
+      box.classList.add('is-attention');
+      showAuthError('Pehle upar Human Verification complete karein!');
+      box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return false;
+    }
+
+    window.copyVerifyCmd = async function(elId) {
+      const txt = document.getElementById(elId)?.textContent || '';
+      if (!txt) return;
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast('📋 Command copied: ' + txt);
+      } catch {
+        showToast('Copy command: ' + txt);
+      }
+    };
+
+    window.cancelDiscordBotVerify = function() {
+      if (dvPollTimer) { clearInterval(dvPollTimer); dvPollTimer = null; }
+      dvToken = '';
+      document.getElementById('discordBotVerifyPending').style.display = 'none';
+      document.getElementById('discordBotVerifyStart').style.display = 'block';
+      if (!hvToken) loadHumanChallenge();
+    };
+
     async function initDashboard() {
+      const urlParams = new URLSearchParams(location.search);
+      const authError = urlParams.get('auth_error');
+      if (authError) {
+        history.replaceState({}, '', '/dashboard');
+      }
+
       const meRes = await fetch('/api/dashboard/me').then(r => r.json());
       me = meRes || { authenticated: false };
 
@@ -221,20 +619,34 @@
         document.getElementById('addBotTopBtn').href = me.inviteUrl;
         document.getElementById('emptyInviteBtn').href = me.inviteUrl;
       }
+      if (me.botId) {
+        document.getElementById('dvBotDmLink').href = `https://discord.com/users/${me.botId}`;
+      }
 
       if (!me.authenticated) {
         document.getElementById('connectGate').style.display = 'block';
         document.getElementById('dashWorkspace').style.display = 'none';
         if (me.hasOAuth) {
           document.getElementById('oauthLoginBtn').style.display = 'inline-flex';
+          document.getElementById('oauthSetupHint').style.display = 'none';
+        } else {
+          document.getElementById('oauthLoginBtn').style.display = 'none';
+          document.getElementById('oauthSetupHint').style.display = 'block';
         }
+        if (authError) {
+          setLoginMode('discord');
+          showAuthError('Discord login could not be completed (' + authError + '). Try again or use Bot Verification.');
+        }
+        await loadHumanChallenge();
         return;
       }
 
       document.getElementById('connectGate').style.display = 'none';
       document.getElementById('dashWorkspace').style.display = 'block';
+      const avaSrc = escHtml(me.user.avatarUrl || '/assets/kiki-avatar.png?v=3');
+      const safeTag = escHtml(me.user.discordTag);
       document.getElementById('authHeaderBox').innerHTML =
-        `<span style="font-size:.84rem;font-weight:600;">👤 ${me.user.discordTag}</span> <button class="wg-btn wg-btn-ghost wg-btn-sm" onclick="logoutDash()">Disconnect</button>`;
+        `<span style="display:inline-flex;align-items:center;gap:.45rem;font-size:.84rem;font-weight:600;"><img src="${avaSrc}" alt="" style="width:24px;height:24px;border-radius:50%;object-fit:cover;border:1px solid var(--coral);" /> ${safeTag}</span> <button class="wg-btn wg-btn-ghost wg-btn-sm" onclick="logoutDash()">Disconnect</button>`;
 
       const gRes = await fetch('/api/dashboard/guilds').then(r => r.json());
       guilds = gRes.guilds || [];
@@ -548,26 +960,112 @@
       });
     });
 
+    const hvSliderEl = document.getElementById('hvSliderInput');
+    hvSliderEl.addEventListener('pointerdown', () => { hvMoves += 1; });
+    hvSliderEl.addEventListener('input', (e) => {
+      hvMoves += 1;
+      positionSliderPiece(e.target.value);
+    });
+    const finishSlide = () => {
+      if (hvMode === 'slider' && !hvToken && hvChallenge && hvMoves >= 1) {
+        verifyHumanSubmission(Number(hvSliderEl.value));
+      }
+    };
+    hvSliderEl.addEventListener('change', finishSlide);
+    hvSliderEl.addEventListener('pointerup', finishSlide);
+    hvSliderEl.addEventListener('touchend', finishSlide);
+
+    document.getElementById('hvCodeInput').addEventListener('keydown', (e) => {
+      hvMoves += 1;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitHumanCode();
+      }
+    });
+
     document.getElementById('oauthLoginBtn').addEventListener('click', async () => {
-      const r = await fetch('/api/dashboard/auth/oauth/url').then(x => x.json());
-      if (r.url) location.href = r.url;
+      clearAuthError();
+      if (!requireHumanPassOrHighlight()) return;
+      const r = await fetch(`/api/dashboard/auth/oauth/url?humanToken=${encodeURIComponent(hvToken)}`);
+      const d = await r.json();
+      if (!r.ok || !d.url) {
+        if (d.requireHumanVerify) resetHumanVerification(true);
+        showAuthError(d.error || 'Discord OAuth2 unavailable.');
+        return;
+      }
+      location.href = d.url;
+    });
+
+    document.getElementById('startDiscordVerifyBtn').addEventListener('click', async () => {
+      clearAuthError();
+      if (!requireHumanPassOrHighlight()) return;
+
+      const res = await fetch('/api/dashboard/auth/discord-verify/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ humanToken: hvToken })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        if (data.requireHumanVerify) resetHumanVerification(true);
+        showAuthError(data.error || 'Could not start Discord verification.');
+        return;
+      }
+
+      // Token consumed after starting verification
+      resetHumanVerification(true);
+      dvToken = data.verifyToken;
+      dvExpiresAt = Date.now() + (data.expiresInSec || 300) * 1000;
+      document.getElementById('dvPrefixCmd').textContent = data.commandHint;
+      document.getElementById('dvDmCmd').textContent = data.dmHint;
+      document.getElementById('discordBotVerifyStart').style.display = 'none';
+      document.getElementById('discordBotVerifyPending').style.display = 'flex';
+
+      if (dvPollTimer) clearInterval(dvPollTimer);
+      dvPollTimer = setInterval(async () => {
+        if (!dvToken) return;
+        const left = Math.max(0, Math.ceil((dvExpiresAt - Date.now()) / 1000));
+        document.getElementById('dvCountdownTag').textContent = left > 0 ? `${left}s left` : 'Expired';
+
+        const sr = await fetch(`/api/dashboard/auth/discord-verify/status?token=${encodeURIComponent(dvToken)}`);
+        const sd = await sr.json();
+        if (!sr.ok) {
+          cancelDiscordBotVerify();
+          loadHumanChallenge();
+          showAuthError(sd.error || 'Verification expired. Try again.');
+          return;
+        }
+        if (sd.verified) {
+          clearInterval(dvPollTimer);
+          dvPollTimer = null;
+          dvToken = '';
+          showToast('✅ Connected as ' + (sd.user?.discordTag || 'Discord User'));
+          await initDashboard();
+        }
+      }, 2000);
     });
 
     document.getElementById('sendOtpBtn').addEventListener('click', async () => {
-      const errEl = document.getElementById('otpError');
-      errEl.style.display = 'none';
+      clearAuthError();
+      if (!requireHumanPassOrHighlight()) return;
       const identifier = document.getElementById('otpIdentifier').value.trim();
+      if (!identifier) {
+        showAuthError('Apna Discord User ID ya exact username dalein.');
+        return;
+      }
+
       const r = await fetch('/api/dashboard/auth/send-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier })
+        body: JSON.stringify({ identifier, humanToken: hvToken })
       });
       const d = await r.json();
       if (!r.ok) {
-        errEl.textContent = d.error || 'Failed to send code';
-        errEl.style.display = 'block';
+        if (d.requireHumanVerify) resetHumanVerification(true);
+        showAuthError(d.error || 'Failed to send code');
         return;
       }
+      resetHumanVerification(true);
       otpUserId = d.userId;
       document.getElementById('otpStep1').style.display = 'none';
       document.getElementById('otpStep2').style.display = 'flex';
@@ -575,8 +1073,7 @@
     });
 
     document.getElementById('verifyOtpBtn').addEventListener('click', async () => {
-      const errEl = document.getElementById('otpError');
-      errEl.style.display = 'none';
+      clearAuthError();
       const code = document.getElementById('otpCodeInput').value.trim();
       const r = await fetch('/api/dashboard/auth/verify-otp', {
         method: 'POST',
@@ -585,8 +1082,7 @@
       });
       const d = await r.json();
       if (!r.ok) {
-        errEl.textContent = d.error || 'Verification failed';
-        errEl.style.display = 'block';
+        showAuthError(d.error || 'Verification failed');
         return;
       }
       showToast('✅ Connected as ' + d.user.discordTag);
@@ -594,6 +1090,7 @@
     });
 
     window.logoutDash = async function() {
+      cancelDiscordBotVerify();
       await fetch('/api/dashboard/auth/logout', { method: 'POST' });
       location.reload();
     };
