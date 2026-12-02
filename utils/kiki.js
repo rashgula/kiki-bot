@@ -77,6 +77,16 @@ const KIKI = {
     return owners.includes(String(userId)) || envOwners.includes(String(userId));
   },
 
+  isGlobalAdmin(userId) {
+    if (!userId) return false;
+    const idStr = String(userId);
+    if (this.isOwner(idStr)) return true;
+    const cfg = this.loadConfig();
+    const coOwners = (cfg.co_owners || []).map(String);
+    const globalAdmins = (cfg.global_admins || []).map(String);
+    return coOwners.includes(idStr) || globalAdmins.includes(idStr);
+  },
+
   // Check if a user is the Server Owner or Bot Owner (STRICT OWNERSHIP CHECK)
   isServerOrBotOwner(guild, userId) {
     if (!userId) return false;
@@ -96,7 +106,7 @@ const KIKI = {
     const idStr = String(userId);
     if (client?.user?.id && idStr === String(client.user.id)) return true;
     if (guild && idStr === String(guild.ownerId)) return true;
-    if (this.isOwner(idStr)) return true;
+    if (this.isGlobalAdmin(idStr)) return true;
     const cfg = this.loadConfig();
     const wl = (cfg.whitelist || []).map(String);
     return wl.includes(idStr);

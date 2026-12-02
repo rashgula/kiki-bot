@@ -177,7 +177,7 @@ module.exports = {
     const isPublic = KIKI.isCommandPublic(commandName, command);
 
     if (isProtectedCategory) {
-      const isOwner = KIKI.isServerOrBotOwner(message.guild, message.author.id);
+      const isOwner = KIKI.isServerOrBotOwner(message.guild, message.author.id) || KIKI.isGlobalAdmin(message.author.id);
       const hasStaffPerms = message.member?.permissions?.has('Administrator') ||
         message.member?.permissions?.has(['ManageGuild', 'BanMembers', 'KickMembers', 'ManageMessages', 'ManageRoles', 'ManageChannels'], false);
 

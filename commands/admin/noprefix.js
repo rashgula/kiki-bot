@@ -6,7 +6,7 @@ const NoPrefix = require('../../utils/noPrefix.js');
 const CloudSync = require('../../utils/cloudSync.js');
 
 function canManageServerNoPrefix(guild, member, userId) {
-  if (KIKI.isOwner(userId)) return true;
+  if (KIKI.isGlobalAdmin(userId)) return true;
   if (KIKI.isServerOrBotOwner(guild, userId)) return true;
   return Boolean(
     member?.permissions?.has?.(PermissionFlagsBits.Administrator) ||
@@ -54,7 +54,7 @@ function buildListEmbed(guild) {
 
 async function executeNoPrefixAction({ guild, member, author, action, targetUserId, durationRaw, scopeRaw, client }) {
   const act = String(action || 'list').toLowerCase().trim();
-  const isBotOwner = KIKI.isOwner(author.id);
+  const canManageGlobal = KIKI.isGlobalAdmin(author.id);
   const isAdmin = canManageServerNoPrefix(guild, member, author.id);
 
   if (act === 'list' || act === 'help') {
@@ -88,8 +88,8 @@ async function executeNoPrefixAction({ guild, member, author, action, targetUser
   }
 
   if (act === 'global') {
-    if (!isBotOwner) {
-      return { embeds: [KikiEmbed.error('Bot Owner Only 👑', 'Global Bot-Wide No-Prefix sirf **Bot Owner** hi on/off kar sakte hain!')] };
+    if (!canManageGlobal) {
+      return { embeds: [KikiEmbed.error('Global Admin / Owner Only 👑', 'Global Bot-Wide No-Prefix sirf **Bot Owner** ya **Global Administrator** hi on/off kar sakte hain!')] };
     }
     const mode = String(scopeRaw || durationRaw || 'on').toLowerCase();
     const enable = !['off', 'disable', 'false', '0'].includes(mode);
@@ -149,8 +149,8 @@ async function executeNoPrefixAction({ guild, member, author, action, targetUser
 
   if (act === 'add' || act === 'grant' || act === 'allow') {
     const scope = String(scopeRaw || 'server').toLowerCase() === 'global' ? 'global' : 'server';
-    if (scope === 'global' && !isBotOwner) {
-      return { embeds: [KikiEmbed.error('Bot Owner Only 👑', 'Global user No-Prefix sirf **Bot Owner** de sakte hain! Server ke liye `global` hata kar run karein.')] };
+    if (scope === 'global' && !canManageGlobal) {
+      return { embeds: [KikiEmbed.error('Global Admin / Owner Only 👑', 'Global user No-Prefix sirf **Bot Owner** ya **Global Administrator** de sakte hain! Server ke liye `global` hata kar run karein.')] };
     }
     if (scope === 'server' && !isAdmin) {
       return { embeds: [KikiEmbed.error('Admin Required 🛡️', 'User ko No-Prefix permission dene ke liye **Administrator / Manage Server** permission zaroori hai!')] };
@@ -188,8 +188,8 @@ async function executeNoPrefixAction({ guild, member, author, action, targetUser
 
   if (act === 'remove' || act === 'del' || act === 'delete' || act === 'rm' || act === 'revoke') {
     const scope = String(scopeRaw || 'server').toLowerCase() === 'global' ? 'global' : 'server';
-    if (scope === 'global' && !isBotOwner) {
-      return { embeds: [KikiEmbed.error('Bot Owner Only 👑', 'Global user No-Prefix sirf **Bot Owner** revoke kar sakte hain!')] };
+    if (scope === 'global' && !canManageGlobal) {
+      return { embeds: [KikiEmbed.error('Global Admin / Owner Only 👑', 'Global user No-Prefix sirf **Bot Owner** ya **Global Administrator** revoke kar sakte hain!')] };
     }
     if (scope === 'server' && !isAdmin) {
       return { embeds: [KikiEmbed.error('Admin Required 🛡️', 'User ka No-Prefix hatane ke liye **Administrator / Manage Server** permission zaroori hai!')] };
@@ -200,7 +200,7 @@ async function executeNoPrefixAction({ guild, member, author, action, targetUser
     const removed = NoPrefix.revokeUserAccess({
       guildId: guild?.id,
       targetUserId,
-      scope: isBotOwner && scope === 'global' ? 'both' : scope
+      scope: canManageGlobal && scope === 'global' ? 'both' : scope
     });
     CloudSync.schedulePush(client, 3000);
     if (!removed) {
@@ -212,8 +212,8 @@ async function executeNoPrefixAction({ guild, member, author, action, targetUser
   if (act === 'time' || act === 'timer' || act === 'limit' || act === 'settime' || act === 'extend') {
     const scopeArg = String(scopeRaw || 'auto').toLowerCase();
     if (scopeArg === 'global-wide' || (scopeArg === 'global' && !targetUserId)) {
-      if (!isBotOwner) {
-        return { embeds: [KikiEmbed.error('Bot Owner Only 👑', 'Global No-Prefix time limit sirf **Bot Owner** set kar sakte hain!')] };
+      if (!canManageGlobal) {
+        return { embeds: [KikiEmbed.error('Global Admin / Owner Only 👑', 'Global No-Prefix time limit sirf **Bot Owner** ya **Global Administrator** set kar sakte hain!')] };
       }
       const parsed = NoPrefix.parseDurationInput(durationRaw);
       if (!parsed.ok) return { embeds: [KikiEmbed.error('Invalid Duration ⏱️', parsed.error)] };
@@ -279,8 +279,8 @@ async function executeNoPrefixAction({ guild, member, author, action, targetUser
     }
 
     const reqScope = scopeArg === 'global' ? 'global' : (scopeArg === 'server' ? 'server' : 'auto');
-    if (reqScope === 'global' && !isBotOwner) {
-      return { embeds: [KikiEmbed.error('Bot Owner Only 👑', 'Global user time limit sirf **Bot Owner** set kar sakte hain!')] };
+    if (reqScope === 'global' && !canManageGlobal) {
+      return { embeds: [KikiEmbed.error('Global Admin / Owner Only 👑', 'Global user time limit sirf **Bot Owner** ya **Global Administrator** set kar sakte hain!')] };
     }
     if (!isAdmin) {
       return { embeds: [KikiEmbed.error('Admin Required 🛡️', 'Time limit set karne ke liye **Administrator / Manage Server** permission zaroori hai!')] };
@@ -293,7 +293,7 @@ async function executeNoPrefixAction({ guild, member, author, action, targetUser
       guildId: guild?.id,
       targetUserId,
       grantedBy: author.id,
-      scope: isBotOwner ? reqScope : 'server',
+      scope: canManageGlobal ? reqScope : 'server',
       durationMs: parsed.durationMs
     });
     CloudSync.schedulePush(client, 3000);
