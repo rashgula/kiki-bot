@@ -25,6 +25,7 @@ module.exports = {
     cfg.guilds[interaction.guildId].leave_enabled = true;
     if (!cfg.leave_channel_id) cfg.leave_channel_id = ch.id;
     KIKI.saveConfig(cfg);
+    require('../../utils/cloudSync.js').schedulePush(client, 3000);
 
     await interaction.reply({
       embeds: [KikiEmbed.success('Leave Channel Set 🚪', `✅ Member Leave & Goodbye announcements ab ${ch.toString()} me aayenge!`)]
@@ -52,6 +53,7 @@ module.exports = {
     cfg.guilds[message.guild.id].leave_enabled = true;
     if (!cfg.leave_channel_id) cfg.leave_channel_id = ch.id;
     KIKI.saveConfig(cfg);
+    require('../../utils/cloudSync.js').schedulePush(client, 3000);
 
     message.reply({ embeds: [KikiEmbed.success('Leave Channel Set 🚪', `✅ Member Leave announcements ab ${ch.toString()} me aayenge!\n\n💡 Panel dekhne ke liye type karein: \`&leavepanel\``)] });
   }

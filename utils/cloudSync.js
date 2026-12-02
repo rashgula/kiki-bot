@@ -256,6 +256,24 @@ const CloudSync = {
         }
       }
 
+      // 5. Merge non-secret guild configuration (channels, roles, panels, prefixes, etc.)
+      if (snapshot.guildConfig && typeof snapshot.guildConfig === 'object') {
+        const cfgFile = getDataFile('config.json');
+        const localCfg = readJsonSafe(cfgFile, {});
+        const remoteUpdated = Number(snapshot.guildConfig._updatedAt || 0);
+        const localUpdated = Number(localCfg._updatedAt || 0);
+        if (remoteUpdated >= localUpdated) {
+          const mergedGuilds = mergeGenericDict(snapshot.guildConfig.guilds || {}, localCfg.guilds || {});
+          for (const [gid, rG] of Object.entries(snapshot.guildConfig.guilds || {})) {
+            mergedGuilds[gid] = { ...(localCfg.guilds?.[gid] || {}), ...rG };
+          }
+          const preservedToken = localCfg.token;
+          const nextCfg = { ...localCfg, ...snapshot.guildConfig, guilds: mergedGuilds };
+          if (preservedToken) nextCfg.token = preservedToken;
+          writeJsonAtomic(cfgFile, nextCfg);
+        }
+      }
+
       cloudRestoreDone = true;
       console.log('  ☁️ [CLOUD SYNC] Successfully restored & merged persistent state from Discord Cloud Snapshot!');
       return true;
@@ -278,6 +296,9 @@ const CloudSync = {
       const channel = await getAnchorChannel(client);
       if (!channel) return false;
 
+      const rawCfg = readJsonSafe(getDataFile('config.json'), {});
+      const { token: _omitToken, ...safeGuildConfig } = rawCfg;
+
       const snapshot = {
         version: 1,
         updatedAt: now,
@@ -288,6 +309,7 @@ const CloudSync = {
         social: readJsonSafe(getDataFile('social.json'), {}),
         warnings: readJsonSafe(getDataFile('warnings.json'), {}),
         tempChannels: readJsonSafe(getDataFile('temp_channels.json'), {}),
+        guildConfig: safeGuildConfig,
         devAccess: readJsonSafe(getDataFile('dev_access.json'), null),
         devActivityLogs: readJsonSafe(getDataFile('dev_activity_logs.json'), { entries: [] })
       };

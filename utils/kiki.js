@@ -38,6 +38,7 @@ const KIKI = {
 
   saveConfig(data) {
     const CloudSync = require('./cloudSync.js');
+    if (data && typeof data === 'object') data._updatedAt = Date.now();
     CloudSync.writeJsonAtomic(CloudSync.getDataFile('config.json'), data);
   },
 
@@ -119,26 +120,32 @@ const KIKI = {
       return guild.channels.cache.get(chId);
     }
 
-    // Smart fallback by channel name matching in this guild
+    // Smart fallback by channel name matching in priority order in this guild
     const nameMap = {
       voice_log_channel_id: ['voice-logs', 'voice-log', 'voicelogs'],
       chat_log_channel_id: ['chat-logs', 'chat-log', 'chatlogs', 'msg-logs'],
       security_log_channel_id: ['security-logs', 'security-log', 'securitylogs', 'mod-logs'],
       log_channel_id: ['security-logs', 'security-log', 'logs'],
-      welcome_channel_id: ['welcome', 'joins', 'join-logs'],
-      leave_channel_id: ['leave-logs', 'leave', 'leaves'],
+      welcome_channel_id: ['joins', 'welcome', 'join-logs'],
+      leave_channel_id: ['leaves', 'goodbye', 'bye', 'leave-logs', 'leave'],
+      leave_log_channel_id: ['leave-logs', 'leave-log', 'leavelogs'],
       level_channel_id: ['vc-levels', 'levels', 'level-logs', 'ranks'],
       chat_level_channel_id: ['chat-levels', 'chat-level']
     };
 
     const targetNames = nameMap[key] || [];
-    const matched = guild.channels.cache.find(c => {
-      if (c.type !== 0) return false;
-      const lower = c.name.toLowerCase();
-      return targetNames.some(t => lower.includes(t));
-    });
+    for (const t of targetNames) {
+      const matched = guild.channels.cache.find(c => {
+        if (c.type !== 0) return false;
+        const lower = c.name.toLowerCase();
+        // Avoid accidentally picking leave-logs when looking for public #leave unless it's explicitly the fallback step
+        if (key === 'leave_channel_id' && t === 'leave' && lower.includes('log')) return false;
+        return lower.includes(t);
+      });
+      if (matched) return matched;
+    }
 
-    return matched || null;
+    return null;
   },
 
   // Get level roles for this guild

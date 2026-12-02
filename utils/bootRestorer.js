@@ -25,7 +25,7 @@ const LOG_CHANNEL_DEFINITIONS = [
   { key: 'voice_log_channel_id', name: '🔊・voice-logs', topic: 'Voice channel joins, leaves, moves and server mutes/deafens' },
   { key: 'chat_log_channel_id', name: '💬・chat-logs', topic: 'Message deletions and message edits' },
   { key: 'welcome_channel_id', name: '👋・welcome', topic: 'Welcome card notifications for new members', isPublic: true },
-  { key: 'leave_channel_id', name: '🚪・leave-logs', topic: 'Member departure and leave notifications' },
+  { key: 'leave_log_channel_id', name: '🚪・leave-logs', topic: 'Member departure and leave audit records' },
   { key: 'security_log_channel_id', name: '🛡️・security-logs', topic: 'Anti-Nuke alerts and server security audit logs' }
 ];
 

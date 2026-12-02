@@ -147,7 +147,14 @@ async function executeSetup(guild, userMember, client) {
   cfg.guilds[guild.id].voice_log_channel_id = voiceChannel.id;
   cfg.guilds[guild.id].chat_log_channel_id = chatChannel.id;
   cfg.guilds[guild.id].welcome_channel_id = welcomeChannel.id;
-  cfg.guilds[guild.id].leave_channel_id = leaveChannel.id;
+  cfg.guilds[guild.id].leave_log_channel_id = leaveChannel.id;
+  if (!cfg.guilds[guild.id].leave_channel_id || !guild.channels.cache.has(cfg.guilds[guild.id].leave_channel_id)) {
+    const publicLeaves = guild.channels.cache.find(c =>
+      c.type === ChannelType.GuildText && c.id !== leaveChannel.id &&
+      (c.name.toLowerCase().includes('leaves') || c.name.toLowerCase().includes('goodbye'))
+    );
+    cfg.guilds[guild.id].leave_channel_id = publicLeaves ? publicLeaves.id : leaveChannel.id;
+  }
   cfg.guilds[guild.id].log_channel_id = securityChannel.id;
   cfg.guilds[guild.id].security_log_channel_id = securityChannel.id;
   cfg.guilds[guild.id].logs_category_id = category.id;
@@ -157,7 +164,8 @@ async function executeSetup(guild, userMember, client) {
     cfg.voice_log_channel_id = voiceChannel.id;
     cfg.chat_log_channel_id = chatChannel.id;
     cfg.welcome_channel_id = welcomeChannel.id;
-    cfg.leave_channel_id = leaveChannel.id;
+    cfg.leave_log_channel_id = leaveChannel.id;
+    if (!cfg.leave_channel_id) cfg.leave_channel_id = cfg.guilds[guild.id].leave_channel_id;
     cfg.log_channel_id = securityChannel.id;
     cfg.security_log_channel_id = securityChannel.id;
     cfg.logs_category_id = category.id;

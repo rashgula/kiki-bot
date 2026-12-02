@@ -10,14 +10,29 @@ module.exports = {
     if (!member.guild) return;
     const cfg = KIKI.loadConfig();
 
-    // ── 1. Leave Log / Animated Goodbye Card ───────────────────────
+    // Ensure leaveUser exists even for partial uncached members
+    let leaveUser = member.user;
+    if (!leaveUser && member.id) {
+      leaveUser = await client.users.fetch(member.id).catch(() => null);
+    }
+    if (!leaveUser) {
+      leaveUser = {
+        id: member.id,
+        username: 'Member',
+        tag: `Member#${String(member.id).slice(-4)}`,
+        toString: () => `<@${member.id}>`,
+        displayAvatarURL: () => config.EMBED.THUMBNAIL
+      };
+    }
+
+    // ── 1. Public Leave / Animated Goodbye Card ────────────────────
     const leaveChannel = KIKI.getGuildChannel(member.guild, 'leave_channel_id');
     const isLeaveEnabled = cfg.guilds?.[member.guild.id]?.leave_enabled !== false && cfg.leave_enabled !== false;
 
     if (leaveChannel && isLeaveEnabled) {
       try {
         const leavePanel = require('../commands/admin/leavepanel.js');
-        const cardPayload = leavePanel.buildLeaveCard(member.guild, member.user, {
+        const cardPayload = leavePanel.buildLeaveCard(member.guild, leaveUser, {
           joinedTimestamp: member.joinedTimestamp
         });
 
@@ -25,8 +40,27 @@ module.exports = {
           console.error('[LEAVE MESSAGE SEND ERROR]', err.message);
         });
       } catch (err) {
-        console.error('[LEAVE LOG ERROR]', err.message);
+        console.error('[LEAVE CARD ERROR]', err.message);
       }
+    }
+
+    // ── 1B. Separate Server Leave Audit Log (if distinct channel) ──
+    const leaveLogChannel = KIKI.getGuildChannel(member.guild, 'leave_log_channel_id');
+    if (leaveLogChannel && leaveLogChannel.id !== leaveChannel?.id) {
+      try {
+        const logEmbed = KikiEmbed.build({
+          title: '🚪 Member Left Server',
+          description:
+            `**Member:** ${leaveUser.toString()} (\`${leaveUser.tag || leaveUser.username}\`)\n` +
+            `**User ID:** \`${leaveUser.id}\`\n` +
+            `**Remaining Members:** \`#${member.guild.memberCount}\``,
+          thumbnail: leaveUser.displayAvatarURL?.({ dynamic: true }) || null,
+          color: config.COLORS.RED || 0xC0392B,
+          footer: { text: `KIKI Server Leave Log • ${member.guild.name}` },
+          timestamp: true
+        });
+        await leaveLogChannel.send({ embeds: [logEmbed] }).catch(() => {});
+      } catch {}
     }
 
     // ── 2. Invite Tracker Leave Update ─────────────────────────────

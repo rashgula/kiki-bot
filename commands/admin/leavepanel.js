@@ -12,6 +12,7 @@ const KikiEmbed = require('../../utils/embed.js');
 const KIKI = require('../../utils/kiki.js');
 const config = require('../../config.js');
 const KikiEmojis = require('../../utils/emojis.js');
+const CloudSync = require('../../utils/cloudSync.js');
 
 const GOODBYE_GIFS = [
   'https://media.giphy.com/media/l3vR4CdLInXOhr3rO/giphy.gif',
@@ -32,13 +33,16 @@ function buildLeaveCard(guild, user, memberDetails = {}) {
 
   const userTag = user.tag || user.username || 'Member';
   const avatarUrl = user.displayAvatarURL ? user.displayAvatarURL({ dynamic: true }) : null;
+  const gData = KIKI.loadConfig().guilds?.[guild.id] || {};
+  const customMsg = gData.leave_message
+    ? gData.leave_message.replace(/\{user\}/gi, user.toString()).replace(/\{username\}/gi, user.username || userTag).replace(/\{server\}/gi, guild.name)
+    : `Tusi jaa rahe ho? Please tusi na jaao...! 🥺💔\n> Aapke bina hamara server bilkul soona ho gaya hai... ✨`;
 
   const embed = KikiEmbed.build({
     title: '🥀 Tusi Jaa Rahe Ho? Please Tusi Na Jaao...! 🥺💔',
     description:
       `🖤 **${user.toString()}** ne server chhod diya... 🥀\n\n` +
-      `> *“Tusi jaa rahe ho? Please tusi na jaao...! 🥺💔\n` +
-      `> Aapke bina hamara gothic realm bilkul soona ho gaya hai... ✨”*\n\n` +
+      `> *“${customMsg}”*\n\n` +
       `${KikiEmojis.goodbyeBanner()}\n` +
       `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`,
     color: 0x9B59B6,
@@ -182,6 +186,7 @@ module.exports = {
       cfg.guilds[message.guild.id].leave_enabled = true;
       if (!cfg.leave_channel_id) cfg.leave_channel_id = ch.id;
       KIKI.saveConfig(cfg);
+      CloudSync.schedulePush(client, 3000);
 
       return message.reply({
         embeds: [KikiEmbed.success('Leave Channel Set', `🚪 Member Leave & Goodbye messages ab ${ch.toString()} me bheje jayenge!`)]
@@ -196,6 +201,7 @@ module.exports = {
       const current = cfg.guilds[message.guild.id].leave_enabled !== undefined ? cfg.guilds[message.guild.id].leave_enabled : (cfg.leave_enabled !== false);
       cfg.guilds[message.guild.id].leave_enabled = !current;
       KIKI.saveConfig(cfg);
+      CloudSync.schedulePush(client, 3000);
 
       return message.reply({
         embeds: [KikiEmbed.success('Leave Cards Toggled', `🔔 Goodbye cards ab **${!current ? 'ENABLED' : 'DISABLED'}** hain.`)]
@@ -239,6 +245,7 @@ module.exports = {
       cfg.guilds[guild.id].leave_enabled = true;
       if (!cfg.leave_channel_id) cfg.leave_channel_id = selectedChannelId;
       KIKI.saveConfig(cfg);
+      CloudSync.schedulePush(client, 3000);
 
       const notice = `✅ **Channel Bound!** Member Leave messages ab <#${selectedChannelId}> me aayenge.`;
       const embed = buildPanelEmbed(guild, notice);
@@ -251,6 +258,7 @@ module.exports = {
       const current = cfg.guilds[guild.id].leave_enabled !== undefined ? cfg.guilds[guild.id].leave_enabled : (cfg.leave_enabled !== false);
       cfg.guilds[guild.id].leave_enabled = !current;
       KIKI.saveConfig(cfg);
+      CloudSync.schedulePush(client, 3000);
 
       const notice = `🔔 **Goodbye Cards:** Leave notification cards are now **${!current ? 'ENABLED' : 'DISABLED'}**.`;
       const embed = buildPanelEmbed(guild, notice);
@@ -274,6 +282,7 @@ module.exports = {
     if (customId === 'lp_btn_clear') {
       cfg.guilds[guild.id].leave_channel_id = null;
       KIKI.saveConfig(cfg);
+      CloudSync.schedulePush(client, 3000);
 
       const notice = '🚫 Member leave announcement channel unset kar diya gaya hai.';
       const embed = buildPanelEmbed(guild, notice);

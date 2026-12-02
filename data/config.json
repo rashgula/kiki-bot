@@ -41,7 +41,8 @@
   "staff_role_id": null,
   "blacklist": [],
   "log_channel_id": "1571138005245235291",
-  "leave_channel_id": "1571138003085303902",
+  "leave_channel_id": "1571088238112936027",
+  "leave_log_channel_id": "1571138003085303902",
   "voice_log_channel_id": "1571137996479008780",
   "chat_log_channel_id": "1571137998936998012",
   "security_log_channel_id": "1571138005245235291",
@@ -66,7 +67,8 @@
   "guilds": {
     "1563548609960742942": {
       "welcome_channel_id": "1571138001021575228",
-      "leave_channel_id": "1571138003085303902",
+      "leave_channel_id": "1571088238112936027",
+      "leave_log_channel_id": "1571138003085303902",
       "voice_log_channel_id": "1571137996479008780",
       "chat_log_channel_id": "1571137998936998012",
       "security_log_channel_id": "1571138005245235291",
