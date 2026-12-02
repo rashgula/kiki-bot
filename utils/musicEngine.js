@@ -18,28 +18,13 @@ const {
   getVoiceConnection
 } = require('@discordjs/voice');
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
-const { Ytdl } = require('@distube/ytdl-core');
 const chalk = require('chalk');
 const KikiEmbed = require('./embed.js');
 const KIKI = require('./kiki.js');
 const config = require('../config.js');
+const MusicSources = require('./musicSources.js');
 
-const ytdl = new Ytdl();
 const queues = new Map(); // guildId -> GuildQueue
-
-function formatTrackDuration(seconds) {
-  const total = Math.max(0, Math.floor(Number(seconds) || 0));
-  if (!total) return 'Live / Unknown';
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-function isYoutubeUrl(str) {
-  return /^(https?:\/\/)?(www\.|m\.|music\.)?(youtube\.com|youtu\.be)\//i.test(String(str || '').trim());
-}
 
 function getGuildMusicConfig(guildId) {
   const cfg = KIKI.loadConfig();
@@ -92,7 +77,7 @@ function buildNowPlayingEmbed(queue) {
       `• 📜 **Up Next:** \`${queue.tracks.length} song(s) in queue\``,
     color: config.COLORS.PRIMARY || 0x9B59B6,
     thumbnail: track.thumbnail || config.EMBED.THUMBNAIL,
-    footer: { text: `KIKI Music Engine • VC: ${queue.voiceChannelName || 'Voice Channel'}` },
+    footer: { text: `KIKI Music Engine • ${track.activeSource || 'HD Audio'} • VC: ${queue.voiceChannelName || 'Voice Channel'}` },
     timestamp: true
   });
 }
@@ -103,43 +88,7 @@ const MusicEngine = {
   },
 
   async searchTrack(query, requestedBy = {}) {
-    const clean = String(query || '').trim();
-    if (!clean) throw new Error('Song name ya YouTube URL provide karein!');
-
-    if (isYoutubeUrl(clean)) {
-      const info = await ytdl.getInfo(clean);
-      const vd = info?.videoDetails || {};
-      const thumbs = vd.thumbnails || [];
-      return {
-        title: vd.title || 'YouTube Track',
-        url: vd.video_url || clean,
-        author: vd.author?.name || 'YouTube',
-        lengthSeconds: Number(vd.lengthSeconds || 0),
-        durationText: formatTrackDuration(vd.lengthSeconds),
-        thumbnail: thumbs[thumbs.length - 1]?.url || null,
-        requestedById: requestedBy.id || null,
-        requestedByTag: requestedBy.tag || requestedBy.username || 'Member'
-      };
-    }
-
-    const results = await ytdl.search(clean);
-    const items = Array.isArray(results) ? results : (results?.results || []);
-    const hit = items.find(v => v && v.url && !v.isUpcoming) || items[0];
-    if (!hit) {
-      throw new Error(`"${clean}" ke liye koi song nahi mila!`);
-    }
-
-    const thumbs = hit.thumbnails || [];
-    return {
-      title: hit.title || hit.name || clean,
-      url: hit.url,
-      author: hit.author?.name || 'YouTube',
-      lengthSeconds: Number(hit.lengthSeconds || 0),
-      durationText: formatTrackDuration(hit.lengthSeconds),
-      thumbnail: thumbs[thumbs.length - 1]?.url || null,
-      requestedById: requestedBy.id || null,
-      requestedByTag: requestedBy.tag || requestedBy.username || 'Member'
-    };
+    return MusicSources.searchTrackMetadata(query, requestedBy);
   },
 
   _createGuildQueue(guild, voiceChannel, textChannel) {
@@ -257,13 +206,28 @@ const MusicEngine = {
       return null;
     }
 
+    let resolved;
+    try {
+      resolved = await MusicSources.openVerifiedAudioStream(nextTrack);
+    } catch (err) {
+      queue.current = null;
+      queue.currentResource = null;
+      if (queue.tracks.length > 0) {
+        if (queue.textChannel?.send) {
+          queue.textChannel.send({
+            embeds: [KikiEmbed.warn('Track Unavailable ⚠️', `**${nextTrack.title}** play nahi ho paya — agla song try kar rahe hain...`)]
+          }).catch(() => {});
+        }
+        return this._playNext(queue);
+      }
+      throw err;
+    }
+
+    nextTrack.activeSource = resolved.sourceName;
     queue.current = nextTrack;
     queue.paused = false;
 
-    const stream = await ytdl.download(nextTrack.url, {
-      filter: f => f.hasAudio && !f.hasVideo
-    });
-    const resource = createAudioResource(stream, { inlineVolume: true });
+    const resource = createAudioResource(resolved.stream, { inlineVolume: true });
     if (resource.volume) {
       resource.volume.setVolume(Math.max(0.05, Math.min(1.5, queue.volume / 100)));
     }
@@ -277,7 +241,7 @@ const MusicEngine = {
       }).catch(() => {});
     }
 
-    console.log(chalk.magenta(`  🎵 [KIKI MUSIC] Playing "${nextTrack.title}" in ${queue.guild.name} (#${queue.voiceChannelName})`));
+    console.log(chalk.magenta(`  🎵 [KIKI MUSIC] Playing "${nextTrack.title}" via ${resolved.sourceName} in ${queue.guild.name} (#${queue.voiceChannelName})`));
     return nextTrack;
   },
 
