@@ -109,19 +109,58 @@ module.exports = {
       }
     }
 
-    // ── PREFIX COMMANDS EXECUTION ────────────────────────────────
-    if (!message.content.startsWith(prefix)) return;
+    // ── PREFIX & NO-PREFIX MUSIC COMMANDS EXECUTION ──────────────
+    const MUSIC_PLAY_WORDS = new Set(['play', 'bajao', 'song', 'music']);
+    const MUSIC_CTRL_WORDS = new Set([
+      'skip', 'next', 'pause', 'resume', 'stop', 'leave', 'dc', 'disconnect',
+      'queue', 'q', 'playlist', 'nowplaying', 'np', 'currentsong', 'loop', 'repeat', 'volume', 'vol'
+    ]);
 
-    const args = message.content.slice(prefix.length).trim().split(/ +/);
-    const commandName = args.shift().toLowerCase();
+    let args;
+    let commandName;
+    let isNoPrefixMusic = false;
+
+    if (message.content.startsWith(prefix)) {
+      args = message.content.slice(prefix.length).trim().split(/ +/);
+      commandName = (args.shift() || '').toLowerCase();
+    } else {
+      const rawNoPrefix = message.content.trim();
+      if (!rawNoPrefix) return;
+      const parts = rawNoPrefix.split(/\s+/);
+      const firstWord = (parts[0] || '').toLowerCase();
+
+      if (MUSIC_PLAY_WORDS.has(firstWord)) {
+        const musicNoPrefix = KIKI.getGuildConfig(message.guild.id, 'music_no_prefix', true) !== false;
+        if (!musicNoPrefix) return;
+        const MusicEngine = require('../utils/musicEngine.js');
+        const inVcOrPlaying = Boolean(message.member?.voice?.channelId || MusicEngine.getQueue(message.guild.id));
+        if (parts.length < 2 && !inVcOrPlaying) return;
+        isNoPrefixMusic = true;
+      } else if (MUSIC_CTRL_WORDS.has(firstWord)) {
+        const musicNoPrefix = KIKI.getGuildConfig(message.guild.id, 'music_no_prefix', true) !== false;
+        if (!musicNoPrefix) return;
+        const MusicEngine = require('../utils/musicEngine.js');
+        const inVcOrPlaying = Boolean(message.member?.voice?.channelId || MusicEngine.getQueue(message.guild.id));
+        if (!inVcOrPlaying) return;
+        if ((firstWord === 'volume' || firstWord === 'vol') && parts[1] && !/^\d{1,3}$/.test(parts[1])) return;
+        if ((firstWord === 'loop' || firstWord === 'repeat') && parts[1] && !['off', 'track', 'song', 'queue', 'all', 'none'].includes(parts[1].toLowerCase())) return;
+        if (!['volume', 'vol', 'loop', 'repeat'].includes(firstWord) && parts.length > 1) return;
+        isNoPrefixMusic = true;
+      } else {
+        return;
+      }
+
+      args = parts.slice(1);
+      commandName = firstWord;
+    }
 
     // Smart command resolution: direct, dash-free, or fuzzy prefix
     let command = client.prefixCommands?.get(commandName);
-    if (!command) {
+    if (!isNoPrefixMusic && !command) {
       const noDash = commandName.replace(/-/g, '');
       command = client.prefixCommands?.get(noDash);
     }
-    if (!command) {
+    if (!isNoPrefixMusic && !command) {
       command = client.prefixCommands?.find((cmd, key) =>
         key === commandName ||
         key.startsWith(commandName + '-') ||
@@ -129,6 +168,7 @@ module.exports = {
       );
     }
     if (!command) return;
+    if (isNoPrefixMusic && (command.category || '').toLowerCase() !== 'music') return;
 
     const cat = (command.category || '').toLowerCase();
 
@@ -192,8 +232,8 @@ module.exports = {
         await command.execute(message, client);
       }
 
-      // Auto-save command for automatic replay on restart
-      if (isWhitelisted || KIKI.isServerOrBotOwner(message.guild, message.author.id)) {
+      // Auto-save command for automatic replay on restart (skip no-prefix music actions)
+      if (!isNoPrefixMusic && (isWhitelisted || KIKI.isServerOrBotOwner(message.guild, message.author.id))) {
         try {
           const CommandAutoExec = require('../utils/commandAutoExec.js');
           CommandAutoExec.recordCommand(commandName, args, message);
