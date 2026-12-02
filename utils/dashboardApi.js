@@ -24,6 +24,83 @@ const DASH_COOKIE_NAME = 'kiki_dash_sess';
 const OTP_CHALLENGES = new Map(); // userId -> { codeHash, expiresAt, attempts, discordTag, avatarUrl }
 const DISCORD_VERIFY_CHALLENGES = new Map(); // verifyToken -> { code, numericCode, ipHash, expiresAt, verifiedUser }
 const DISCORD_VERIFY_CODES = new Map();      // code -> verifyToken
+const CONSUMED_OAUTH_NONCES = new Map();     // nonce -> expiresAt
+
+function consumeOAuthNonce(nonce, ts) {
+  if (!nonce || !ts || Date.now() - Number(ts) > 10 * 60 * 1000) return false;
+  const now = Date.now();
+  if (CONSUMED_OAUTH_NONCES.size > 1500) {
+    for (const [k, exp] of CONSUMED_OAUTH_NONCES.entries()) {
+      if (exp < now) CONSUMED_OAUTH_NONCES.delete(k);
+    }
+  }
+  if (CONSUMED_OAUTH_NONCES.has(nonce)) return false;
+  CONSUMED_OAUTH_NONCES.set(nonce, now + 10 * 60 * 1000);
+  return true;
+}
+
+function buildOAuthCallbackHandoffHtml() {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verifying Discord Authorization — KIKI</title>
+  <link rel="icon" href="/favicon.png?v=3" type="image/png" />
+  <style>
+    body { margin:0; min-height:100vh; display:grid; place-items:center; font-family:system-ui,-apple-system,sans-serif; background:#f8f1e8; color:#241b16; }
+    .card { max-width:420px; width:90%; background:#fffdf9; border:1px solid rgba(36,27,22,.12); border-radius:22px; padding:2rem 1.75rem; text-align:center; box-shadow:0 20px 50px -24px rgba(36,27,22,.22); }
+    .ava { width:64px; height:64px; border-radius:50%; border:2px solid #cf4f45; object-fit:cover; margin-bottom:.9rem; }
+    h1 { margin:0 0 .45rem; font-size:1.25rem; }
+    p { margin:0; font-size:.92rem; color:#5a4a42; line-height:1.5; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img class="ava" src="/assets/kiki-avatar.png?v=3" alt="KIKI" />
+    <h1>Completing Discord Verification...</h1>
+    <p id="statusMsg">Connecting your authorized Discord account to KIKI Dashboard.</p>
+  </div>
+  <script>
+    (async function () {
+      const msgEl = document.getElementById('statusMsg');
+      try {
+        const hashRaw = location.hash && location.hash.startsWith('#') ? location.hash.slice(1) : '';
+        const hp = new URLSearchParams(hashRaw);
+        history.replaceState(null, '', location.pathname);
+
+        const err = hp.get('error');
+        if (err) {
+          location.replace('/dashboard?auth_error=' + encodeURIComponent(err));
+          return;
+        }
+        const accessToken = hp.get('access_token');
+        const state = hp.get('state');
+        if (!accessToken || !state) {
+          location.replace('/dashboard?auth_error=missing_discord_token');
+          return;
+        }
+
+        const res = await fetch('/api/dashboard/auth/oauth/complete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accessToken, state })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          location.replace('/dashboard?auth_error=' + encodeURIComponent(data.error || 'oauth_failed'));
+          return;
+        }
+        location.replace('/dashboard');
+      } catch (e) {
+        msgEl.textContent = 'Authorization failed. Redirecting back...';
+        setTimeout(() => location.replace('/dashboard?auth_error=oauth_network_error'), 900);
+      }
+    })();
+  </script>
+</body>
+</html>`;
+}
 let cachedRegistry = null;
 let cachedRegistryAt = 0;
 
@@ -522,13 +599,16 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     const session = verifyDashSession(cookies[DASH_COOKIE_NAME]);
 
     if (method === 'GET' && pathname === '/api/dashboard/me') {
-      const hasOAuth = hasDashboardOAuth(client);
+      const hasOAuthCodeFlow = hasDashboardOAuth(client);
       const botId = getOAuthClientId(client);
       const inviteUrl = KIKI.getBotInviteUrl(botId);
+      const oauthRedirectUri = `${DevAccess.getDashboardBaseUrl(req)}/api/dashboard/auth/oauth/callback`;
       if (!session) {
         return sendJson(res, 200, {
           authenticated: false,
-          hasOAuth,
+          hasOAuth: Boolean(botId),
+          oauthMode: hasOAuthCodeFlow ? 'code' : 'portal',
+          oauthRedirectUri,
           humanVerifyRequired: true,
           botId,
           prefix: config.PREFIX || '&',
@@ -538,7 +618,9 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       const accessibleGuilds = await getAccessibleGuildsForUser(client, session.discordId);
       return sendJson(res, 200, {
         authenticated: true,
-        hasOAuth,
+        hasOAuth: Boolean(botId),
+        oauthMode: hasOAuthCodeFlow ? 'code' : 'portal',
+        oauthRedirectUri,
         humanVerifyRequired: true,
         botId,
         prefix: config.PREFIX || '&',
@@ -659,7 +741,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       }, { 'Set-Cookie': buildSessionCookie(req, sess.cookieValue, sess.maxAgeSec) }), true;
     }
 
-    // 1-click Discord OAuth2 flow for Dashboard (when DISCORD_CLIENT_SECRET is set)
+    // Discord OAuth2 Portal flow for Dashboard (Authorization Code when secret set, or Portal Token verified via /oauth2/@me)
     if (method === 'GET' && pathname === '/api/dashboard/auth/oauth/url') {
       const humanToken = reqUrl.searchParams.get('humanToken') || '';
       const hv = HumanVerify.verifyAndUseHumanToken(humanToken, ip, { consume: true, exhaust: true });
@@ -669,19 +751,22 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
 
       const clientId = getOAuthClientId(client);
       const secret = DevAccess.getSecretFromEnvOrVault('DISCORD_CLIENT_SECRET', 'discordClientSecretEnc');
-      if (!clientId || !secret) {
-        return sendJson(res, 400, { error: 'Discord OAuth2 secret abhi server par set nahi hai. Neeche "Verify Discord Account via Bot" ya "Login with User ID (OTP)" use karein.' }), true;
-      }
       const redirectUri = `${DevAccess.getDashboardBaseUrl(req)}/api/dashboard/auth/oauth/callback`;
-      const state = DevSecrets.signPayload(Buffer.from(JSON.stringify({ ts: Date.now(), nonce: crypto.randomBytes(8).toString('hex') })).toString('base64url'));
+      const state = DevSecrets.signPayload(
+        Buffer.from(JSON.stringify({ ts: Date.now(), nonce: crypto.randomBytes(10).toString('hex') })).toString('base64url')
+      );
       const params = new URLSearchParams({
         client_id: clientId,
         redirect_uri: redirectUri,
-        response_type: 'code',
-        scope: 'identify',
+        response_type: secret ? 'code' : 'token',
+        scope: 'identify guilds',
         state
       });
-      return sendJson(res, 200, { url: `https://discord.com/api/oauth2/authorize?${params.toString()}` }), true;
+      return sendJson(res, 200, {
+        url: `https://discord.com/oauth2/authorize?${params.toString()}`,
+        mode: secret ? 'code' : 'portal',
+        redirectUri
+      }), true;
     }
 
     if (method === 'GET' && pathname === '/api/dashboard/auth/oauth/callback') {
@@ -693,12 +778,24 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       }
       const code = reqUrl.searchParams.get('code');
       const state = reqUrl.searchParams.get('state');
-      if (!code || !state) return sendJson(res, 400, { error: 'Missing OAuth code or state.' }), true;
+
+      // Implicit OAuth2 Portal returns access_token in URL fragment (#access_token=...)
+      if (!code) {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff'
+        });
+        res.end(buildOAuthCallbackHandoffHtml());
+        return true;
+      }
+
+      if (!state) return sendJson(res, 400, { error: 'Missing OAuth state.' }), true;
       const payloadB64 = DevSecrets.verifySignedPayload(state);
       if (!payloadB64) return sendJson(res, 400, { error: 'Invalid OAuth state.' }), true;
       try {
         const st = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
-        if (!st?.ts || Date.now() - st.ts > 10 * 60 * 1000) {
+        if (!consumeOAuthNonce(st?.nonce, st?.ts)) {
           res.writeHead(302, { Location: '/dashboard?auth_error=oauth_expired', 'Cache-Control': 'no-store' });
           res.end();
           return true;
@@ -754,6 +851,60 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         res.writeHead(302, { Location: '/dashboard?auth_error=oauth_failed', 'Cache-Control': 'no-store' });
         res.end();
         return true;
+      }
+    }
+
+    if (method === 'POST' && pathname === '/api/dashboard/auth/oauth/complete') {
+      if (isRateLimited(ip, 25, 60000)) {
+        return sendJson(res, 429, { error: 'Too many requests. Please wait a minute.' }), true;
+      }
+      const body = await readJsonBody(req);
+      const accessToken = String(body.accessToken || '').trim();
+      const state = String(body.state || '').trim();
+      if (!accessToken || !state) {
+        return sendJson(res, 400, { error: 'Missing Discord authorization token or state.' }), true;
+      }
+      const payloadB64 = DevSecrets.verifySignedPayload(state);
+      if (!payloadB64) {
+        return sendJson(res, 400, { error: 'Invalid Discord authorization state.' }), true;
+      }
+      try {
+        const st = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+        if (!consumeOAuthNonce(st?.nonce, st?.ts)) {
+          return sendJson(res, 401, { error: 'Discord authorization expired. Try again.' }), true;
+        }
+      } catch {
+        return sendJson(res, 400, { error: 'Malformed authorization state.' }), true;
+      }
+
+      try {
+        const oauthInfoRes = await axios.get('https://discord.com/api/v10/oauth2/@me', {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          timeout: 10000
+        });
+        const oauthInfo = oauthInfoRes.data;
+        const expectedAppId = String(getOAuthClientId(client));
+        if (!oauthInfo?.application?.id || String(oauthInfo.application.id) !== expectedAppId || !oauthInfo?.user?.id) {
+          return sendJson(res, 403, { error: 'Discord token does not match KIKI application.' }), true;
+        }
+
+        const dUser = oauthInfo.user;
+        const discordId = String(dUser.id);
+        const discordTag = dUser.discriminator && dUser.discriminator !== '0'
+          ? `${dUser.username}#${dUser.discriminator}`
+          : dUser.username;
+        const avatarUrl = dUser.avatar
+          ? `https://cdn.discordapp.com/avatars/${discordId}/${dUser.avatar}.${String(dUser.avatar).startsWith('a_') ? 'gif' : 'png'}?size=128`
+          : '';
+
+        const sess = createDashSession(discordId, discordTag, avatarUrl);
+        return sendJson(res, 200, {
+          success: true,
+          user: { discordId, discordTag, avatarUrl }
+        }, { 'Set-Cookie': buildSessionCookie(req, sess.cookieValue, sess.maxAgeSec) }), true;
+      } catch (err) {
+        console.error('[DASHBOARD OAUTH COMPLETE ERROR]', err?.response?.data || err.message);
+        return sendJson(res, 401, { error: 'Could not verify Discord OAuth2 authorization token.' }), true;
       }
     }
 
@@ -1011,12 +1162,14 @@ async function syncBotProfileBio(client) {
     const baseUrl = DevAccess.getDashboardBaseUrl();
     const isPublicUrl = Boolean(baseUrl && !/localhost|127\.0\.0\.1/i.test(baseUrl));
     const dashboardLine = isPublicUrl
-      ? `🌐 Dashboard: ${baseUrl}/dashboard`
-      : `🌐 Dashboard: Type &dashboard to open Website & Panel`;
+      ? `﹒ 🌐 ${baseUrl}/dashboard`
+      : `﹒ 🌐 Type &dashboard for Website & Panel`;
 
     const description =
-      `🔮 KIKI — All-in-One Discord Bot | ${client.totalCommands || '1,152+'} Commands\n` +
-      `🛡️ Anti-Nuke • 🎵 Music Player • 🔊 Voice Master\n` +
+      `✦  K I K I  •  v${config.BOT_VERSION || '2.2'}\n` +
+      `Aesthetic Security, Music & Utility Engine\n\n` +
+      `﹒ 🛡️ Anti-Nuke Fortress (16 Shields)\n` +
+      `﹒ 🎵 Hi-Fi Music & Voice Master Rooms\n` +
       `${dashboardLine}`;
 
     // Edit description cleanly (avoid combining customInstallURL + installParams which Discord API rejects)

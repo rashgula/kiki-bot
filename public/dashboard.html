@@ -279,20 +279,22 @@
               </button>
             </div>
 
-            <!-- Panel 2: Login / Verify using Discord Account -->
+            <!-- Panel 2: Login / Verify using Discord Account (Official Discord OAuth2 Portal) -->
             <div id="panelDiscordLogin" style="display:none;text-align:left;">
               <div style="display:flex;flex-direction:column;gap:.75rem;">
-                <button type="button" class="wg-btn wg-btn-discord" id="oauthLoginBtn" style="width:100%;display:none;">
-                  Login with Discord Account (1-Click OAuth2) →
+                <button type="button" class="wg-btn wg-btn-discord" id="oauthLoginBtn" style="width:100%;display:inline-flex;justify-content:center;">
+                  Authorize KIKI on Discord Portal →
                 </button>
+                <p style="font-size:.79rem;color:var(--ink-2);margin:-.15rem 0 .25rem;line-height:1.45;">
+                  Opens Discord's official OAuth2 portal (<b>Authorise</b>) — KIKI appears cleanly under <b>User Settings → Authorised Apps</b>.
+                </p>
+
+                <div class="auth-or-divider" style="margin:.35rem 0;">or fallback via bot</div>
 
                 <div id="discordBotVerifyStart">
-                  <button type="button" class="wg-btn wg-btn-primary" id="startDiscordVerifyBtn" style="width:100%;">
-                    🔗 Verify Discord Account via KIKI Bot →
+                  <button type="button" class="wg-btn wg-btn-ghost" id="startDiscordVerifyBtn" style="width:100%;">
+                    Verify Discord Account via KIKI Bot (&amp;verify)
                   </button>
-                  <p style="font-size:.78rem;color:var(--ink-2);margin:.55rem 0 0;line-height:1.45;">
-                    No password or User ID required — get a 1-time verification command to run in Discord and unlock your account automatically.
-                  </p>
                 </div>
 
                 <div class="verify-code-card" id="discordBotVerifyPending" style="display:none;">
@@ -314,9 +316,7 @@
                   </div>
                 </div>
 
-                <p id="oauthSetupHint" style="display:none;font-size:.74rem;color:var(--ink-3);margin:.1rem 0 0;text-align:center;">
-                  1-Click OAuth2 activates automatically when <code>DISCORD_CLIENT_SECRET</code> is set; Bot Verification works immediately!
-                </p>
+                <p id="oauthSetupHint" style="display:none;font-size:.74rem;color:var(--ink-3);margin:.1rem 0 0;text-align:center;"></p>
               </div>
 
               <div class="auth-or-divider">or</div>
@@ -626,13 +626,8 @@
       if (!me.authenticated) {
         document.getElementById('connectGate').style.display = 'block';
         document.getElementById('dashWorkspace').style.display = 'none';
-        if (me.hasOAuth) {
-          document.getElementById('oauthLoginBtn').style.display = 'inline-flex';
-          document.getElementById('oauthSetupHint').style.display = 'none';
-        } else {
-          document.getElementById('oauthLoginBtn').style.display = 'none';
-          document.getElementById('oauthSetupHint').style.display = 'block';
-        }
+        document.getElementById('oauthLoginBtn').style.display = 'inline-flex';
+        document.getElementById('oauthSetupHint').style.display = 'none';
         if (authError) {
           setLoginMode('discord');
           showAuthError('Discord login could not be completed (' + authError + '). Try again or use Bot Verification.');

@@ -9,10 +9,10 @@ module.exports = {
   name: 'ready',
   once: true,
   async execute(client) {
-    // Set KIKI presence
+    // Set KIKI aesthetic presence
     client.user.setPresence({
       activities: [{
-        name: `🔮 &help | &dashboard | ${client.totalCommands || '1,143+'} cmds | KIKI v${config.BOT_VERSION}`,
+        name: `✦ &help • kiki-bot-dashboard.pages.dev`,
         type: ActivityType.Watching,
       }],
       status: 'dnd',
