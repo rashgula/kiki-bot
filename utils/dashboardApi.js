@@ -4,7 +4,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const { PermissionsBitField, ChannelType } = require('discord.js');
+const axios = require('axios');
+const { PermissionsBitField, ChannelType, AuditLogEvent } = require('discord.js');
 const KIKI = require('./kiki.js');
 const config = require('../config.js');
 const DevAccess = require('./devAccess.js');
@@ -170,17 +171,64 @@ function verifyDashSession(rawCookie) {
   }
 }
 
-async function canMemberManageGuild(guild, userId) {
-  if (!guild || !userId) return { manage: false, owner: false };
-  const uid = String(userId);
-  if (KIKI.isServerOrBotOwner(guild, uid)) {
-    return { manage: true, owner: true };
+const auditAdderCache = new Map(); // guildId -> { adderId, checkedAt }
+
+async function resolveGuildAdder(guild, client) {
+  if (!guild) return null;
+  const cfg = KIKI.loadConfig();
+  const saved = cfg.guilds?.[guild.id]?.added_by;
+  if (saved) return String(saved);
+
+  const cached = auditAdderCache.get(guild.id);
+  if (cached && (Date.now() - cached.checkedAt) < 10 * 60 * 1000) {
+    return cached.adderId;
   }
-  const member = guild.members.cache.get(uid) || await guild.members.fetch(uid).catch(() => null);
-  if (!member) return { manage: false, owner: false };
-  const hasAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator) ||
-                   member.permissions.has(PermissionsBitField.Flags.ManageGuild);
-  return { manage: hasAdmin, owner: false };
+
+  let adderId = null;
+  try {
+    if (guild.members?.me?.permissions?.has(PermissionsBitField.Flags.ViewAuditLog)) {
+      const logs = await guild.fetchAuditLogs({ type: AuditLogEvent.BotAdd, limit: 25 }).catch(() => null);
+      const botId = client?.user?.id || guild.members?.me?.id;
+      const entry = logs?.entries?.find(e => e.target?.id === botId);
+      if (entry?.executor?.id) {
+        adderId = String(entry.executor.id);
+        if (!cfg.guilds) cfg.guilds = {};
+        if (!cfg.guilds[guild.id]) cfg.guilds[guild.id] = {};
+        cfg.guilds[guild.id].added_by = adderId;
+        KIKI.saveConfig(cfg);
+      }
+    }
+  } catch {}
+
+  auditAdderCache.set(guild.id, { adderId, checkedAt: Date.now() });
+  return adderId;
+}
+
+// Strict dashboard access rule:
+// User MUST be an active member of the guild AND (Server Owner OR the user who added the bot).
+async function canMemberAccessDashboardGuild(guild, userId, client) {
+  if (!guild || !userId) return { allowed: false, owner: false, isServerOwner: false, isBotAdder: false };
+  const uid = String(userId);
+
+  const member = guild.members?.cache?.get(uid) || await guild.members?.fetch?.(uid).catch(() => null);
+  if (!member) {
+    return { allowed: false, owner: false, isServerOwner: false, isBotAdder: false };
+  }
+
+  const isServerOwner = String(guild.ownerId) === uid;
+  const adderId = await resolveGuildAdder(guild, client);
+  const isBotAdder = Boolean(adderId && String(adderId) === uid);
+
+  if (!isServerOwner && !isBotAdder) {
+    return { allowed: false, owner: false, isServerOwner: false, isBotAdder: false };
+  }
+
+  return {
+    allowed: true,
+    owner: isServerOwner || KIKI.isServerOrBotOwner(guild, uid),
+    isServerOwner,
+    isBotAdder
+  };
 }
 
 async function resolveTargetUserForOtp(client, input) {
@@ -206,14 +254,23 @@ async function resolveTargetUserForOtp(client, input) {
   return null;
 }
 
-async function getManageableGuildIds(client, userId) {
-  const ids = [];
-  if (!client?.guilds?.cache || !userId) return ids;
+async function getAccessibleGuildsForUser(client, userId) {
+  const results = [];
+  if (!client?.guilds?.cache || !userId) return results;
+  const cfg = KIKI.loadConfig();
+
   for (const guild of client.guilds.cache.values()) {
-    const perm = await canMemberManageGuild(guild, userId);
-    if (perm.manage) ids.push(guild.id);
+    const perm = await canMemberAccessDashboardGuild(guild, userId, client);
+    if (perm.allowed) {
+      results.push({
+        ...buildSanitizedGuildConfig(guild, cfg),
+        accessRole: perm.isServerOwner ? 'Owner' : 'Added Bot',
+        isServerOwner: perm.isServerOwner,
+        isBotAdder: perm.isBotAdder
+      });
+    }
   }
-  return ids;
+  return results;
 }
 
 function buildSanitizedGuildConfig(guild, cfg) {
@@ -246,23 +303,25 @@ function buildSanitizedGuildConfig(guild, cfg) {
 function buildEditableGuildDetails(guild, cfg, canOwnerControls) {
   const gData = cfg.guilds?.[guild.id] || {};
   const antiModules = { ...(cfg.antinuke_modules || {}), ...(gData.antinuke_modules || {}) };
+  const chList = [...(guild.channels?.cache?.values() || [])];
+  const roleList = [...(guild.roles?.cache?.values() || [])];
 
-  const textChannels = guild.channels.cache
+  const textChannels = chList
     .filter(c => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement)
     .sort((a, b) => a.position - b.position)
     .map(c => ({ id: c.id, name: `#${c.name}` }));
 
-  const voiceChannels = guild.channels.cache
+  const voiceChannels = chList
     .filter(c => c.type === ChannelType.GuildVoice)
     .sort((a, b) => a.position - b.position)
     .map(c => ({ id: c.id, name: `🔊 ${c.name}` }));
 
-  const categories = guild.channels.cache
+  const categories = chList
     .filter(c => c.type === ChannelType.GuildCategory)
     .sort((a, b) => a.position - b.position)
     .map(c => ({ id: c.id, name: c.name }));
 
-  const roles = guild.roles.cache
+  const roles = roleList
     .filter(r => r.id !== guild.id && !r.managed)
     .sort((a, b) => b.position - a.position)
     .map(r => ({ id: r.id, name: `@${r.name}`, color: r.hexColor }));
@@ -377,29 +436,98 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     }), true;
   }
 
-  if (method === 'GET' && pathname === '/api/public/guilds') {
-    const cfg = KIKI.loadConfig();
-    const guilds = client?.guilds?.cache
-      ? [...client.guilds.cache.values()].map(g => buildSanitizedGuildConfig(g, cfg))
-      : [];
-    return sendJson(res, 200, { guilds }), true;
-  }
-
-  // ── 4. Dashboard Auth & Management APIs (/api/dashboard/*) ─────
+  // ── 4. Strict Authenticated Dashboard APIs (/api/dashboard/*) ───
   if (pathname.startsWith('/api/dashboard/')) {
     const cookies = parseCookies(req);
     const session = verifyDashSession(cookies[DASH_COOKIE_NAME]);
 
     if (method === 'GET' && pathname === '/api/dashboard/me') {
+      const hasOAuth = DevAccess.hasOAuthConfigured();
       if (!session) {
-        return sendJson(res, 200, { authenticated: false, manageableGuildIds: [] }), true;
+        return sendJson(res, 200, {
+          authenticated: false,
+          hasOAuth,
+          inviteUrl: KIKI.getBotInviteUrl(client?.user?.id || process.env.CLIENT_ID || '1571080458404503684')
+        }), true;
       }
-      const manageableGuildIds = await getManageableGuildIds(client, session.discordId);
+      const accessibleGuilds = await getAccessibleGuildsForUser(client, session.discordId);
       return sendJson(res, 200, {
         authenticated: true,
+        hasOAuth,
         user: { discordId: session.discordId, discordTag: session.discordTag },
-        manageableGuildIds
+        manageableGuildIds: accessibleGuilds.map(g => g.id),
+        inviteUrl: KIKI.getBotInviteUrl(client?.user?.id || process.env.CLIENT_ID || '1571080458404503684')
       }), true;
+    }
+
+    // Authenticated user's own servers (strictly filtered: joined + owner/bot-adder only)
+    if (method === 'GET' && pathname === '/api/dashboard/guilds') {
+      if (!session) {
+        return sendJson(res, 401, { error: 'Connect Discord first to view your servers.' }), true;
+      }
+      const guilds = await getAccessibleGuildsForUser(client, session.discordId);
+      return sendJson(res, 200, { guilds }), true;
+    }
+
+    // Optional 1-click Discord OAuth2 flow for Dashboard (when DISCORD_CLIENT_SECRET is set)
+    if (method === 'GET' && pathname === '/api/dashboard/auth/oauth/url') {
+      const clientId = process.env.CLIENT_ID;
+      const secret = DevAccess.getSecretFromEnvOrVault('DISCORD_CLIENT_SECRET', 'discordClientSecretEnc');
+      if (!clientId || !secret) {
+        return sendJson(res, 400, { error: 'Discord OAuth2 secret is not configured. Use Bot DM Verification below.' }), true;
+      }
+      const redirectUri = `${DevAccess.getDashboardBaseUrl(req)}/api/dashboard/auth/oauth/callback`;
+      const state = DevSecrets.signPayload(Buffer.from(JSON.stringify({ ts: Date.now() })).toString('base64url'));
+      const params = new URLSearchParams({
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        scope: 'identify',
+        state
+      });
+      return sendJson(res, 200, { url: `https://discord.com/api/oauth2/authorize?${params.toString()}` }), true;
+    }
+
+    if (method === 'GET' && pathname === '/api/dashboard/auth/oauth/callback') {
+      const code = reqUrl.searchParams.get('code');
+      const state = reqUrl.searchParams.get('state');
+      if (!code || !state) return sendJson(res, 400, { error: 'Missing OAuth code or state.' }), true;
+      const payloadB64 = DevSecrets.verifySignedPayload(state);
+      if (!payloadB64) return sendJson(res, 400, { error: 'Invalid OAuth state.' }), true;
+
+      const clientId = process.env.CLIENT_ID;
+      const clientSecret = DevAccess.getSecretFromEnvOrVault('DISCORD_CLIENT_SECRET', 'discordClientSecretEnc');
+      const redirectUri = `${DevAccess.getDashboardBaseUrl(req)}/api/dashboard/auth/oauth/callback`;
+
+      const tokenRes = await axios.post(
+        'https://discord.com/api/oauth2/token',
+        new URLSearchParams({
+          client_id: clientId,
+          client_secret: clientSecret,
+          grant_type: 'authorization_code',
+          code: String(code),
+          redirect_uri: redirectUri
+        }).toString(),
+        { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 10000 }
+      );
+      const userRes = await axios.get('https://discord.com/api/users/@me', {
+        headers: { Authorization: `Bearer ${tokenRes.data.access_token}` },
+        timeout: 10000
+      });
+      const dUser = userRes.data;
+      const discordId = String(dUser.id);
+      const discordTag = dUser.discriminator && dUser.discriminator !== '0'
+        ? `${dUser.username}#${dUser.discriminator}`
+        : dUser.username;
+
+      const sess = createDashSession(discordId, discordTag);
+      res.writeHead(302, {
+        Location: '/dashboard',
+        'Set-Cookie': buildSessionCookie(req, sess.cookieValue, sess.maxAgeSec),
+        'Cache-Control': 'no-store'
+      });
+      res.end();
+      return true;
     }
 
     if (method === 'POST' && pathname === '/api/dashboard/auth/send-otp') {
@@ -412,9 +540,9 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         return sendJson(res, 404, { error: 'Discord user nahi mila! Apna Discord User ID ya exact username dalein (server me KIKI ke sath hona chahiye).' }), true;
       }
 
-      const manageable = await getManageableGuildIds(client, user.id);
-      if (manageable.length === 0) {
-        return sendJson(res, 403, { error: 'Aapke paas kisi bhi KIKI server me Administrator / Manage Server permission nahi hai.' }), true;
+      const accessible = await getAccessibleGuildsForUser(client, user.id);
+      if (accessible.length === 0) {
+        return sendJson(res, 403, { error: 'Aap aise kisi server me joined nahi hain jisme aap Owner hon ya aapne KIKI bot add kiya ho.' }), true;
       }
 
       const code = DevSecrets.generateOtp();
@@ -430,7 +558,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
           content:
             `🔮 **KIKI Dashboard Verification Code**\n` +
             `Your one-time login code is: **\`${code}\`**\n` +
-            `*(Expires in 10 minutes • Server(s) unlocked: ${manageable.length})*`
+            `*(Expires in 10 minutes • Your Owned/Added Servers: ${accessible.length})*`
         });
       } catch (e) {
         return sendJson(res, 400, { error: 'Aapke Discord DMs band (closed) hain! Server privacy settings me DMs allow karein.' }), true;
@@ -468,12 +596,12 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
 
       OTP_CHALLENGES.delete(userId);
       const sess = createDashSession(userId, rec.discordTag);
-      const manageableGuildIds = await getManageableGuildIds(client, userId);
+      const accessible = await getAccessibleGuildsForUser(client, userId);
 
       return sendJson(res, 200, {
         success: true,
         user: { discordId: userId, discordTag: rec.discordTag },
-        manageableGuildIds
+        manageableGuildIds: accessible.map(g => g.id)
       }, { 'Set-Cookie': buildSessionCookie(req, sess.cookieValue, sess.maxAgeSec) }), true;
     }
 
@@ -484,37 +612,35 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     // Match /api/dashboard/guild/:guildId(/settings)?
     const guildMatch = pathname.match(/^\/api\/dashboard\/guild\/(\d{17,20})(\/settings)?$/);
     if (guildMatch) {
+      if (!session) {
+        return sendJson(res, 401, { error: 'Please connect Discord first to access server dashboard.' }), true;
+      }
+
       const guildId = guildMatch[1];
       const isSettingsPost = Boolean(guildMatch[2]);
       const guild = client?.guilds?.cache?.get(guildId);
       if (!guild) return sendJson(res, 404, { error: 'Server not found or bot is not in this server.' }), true;
 
+      const perm = await canMemberAccessDashboardGuild(guild, session.discordId, client);
+      if (!perm.allowed) {
+        return sendJson(res, 403, { error: 'Access Denied: Sirf wahi servers access kiye ja sakte hain jisme aap joined hain aur Owner ya bot-adder hain.' }), true;
+      }
+
       if (method === 'GET' && !isSettingsPost) {
         const cfg = KIKI.loadConfig();
         const summary = buildSanitizedGuildConfig(guild, cfg);
-        if (!session) {
-          return sendJson(res, 200, { authenticated: false, editable: false, guild: summary }), true;
-        }
-        const perm = await canMemberManageGuild(guild, session.discordId);
-        if (!perm.manage) {
-          return sendJson(res, 200, { authenticated: true, editable: false, guild: summary }), true;
-        }
         return sendJson(res, 200, {
           authenticated: true,
           editable: true,
-          guild: summary,
+          guild: {
+            ...summary,
+            accessRole: perm.isServerOwner ? 'Owner' : 'Added Bot'
+          },
           ...buildEditableGuildDetails(guild, cfg, perm.owner)
         }), true;
       }
 
       if (method === 'POST' && isSettingsPost) {
-        if (!session) {
-          return sendJson(res, 401, { error: 'Please sign in with Discord first to save settings.' }), true;
-        }
-        const perm = await canMemberManageGuild(guild, session.discordId);
-        if (!perm.manage) {
-          return sendJson(res, 403, { error: 'You need Administrator or Manage Server permission in this guild.' }), true;
-        }
 
         const body = await readJsonBody(req);
         const cfg = KIKI.loadConfig();

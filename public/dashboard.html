@@ -7,19 +7,33 @@
   <link rel="icon" href="/favicon.png" type="image/png" />
   <link rel="stylesheet" href="/styles/kiki.css" />
   <style>
+    .connect-gate {
+      max-width: 480px; margin: 4vh auto 0; background: #fffdf9;
+      border: 1px solid var(--line); border-radius: 26px; padding: 2.2rem 2rem;
+      box-shadow: var(--sh-2); text-align: center;
+    }
+    .connect-ava {
+      width: 78px; height: 78px; margin: 0 auto 1.1rem; border-radius: 50%;
+      padding: 4px; background: #fff; box-shadow: var(--sh-1); border: 1px solid var(--line);
+    }
+    .connect-ava img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
     .dash-top {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
       gap: 1rem; margin-bottom: 1.5rem;
     }
     .guild-pill {
-      display: flex; align-items: center; gap: .65rem; padding: .5rem .8rem;
+      display: flex; align-items: center; gap: .65rem; padding: .5rem .85rem;
       border-radius: 14px; border: 1px solid var(--line); background: #fff; cursor: pointer;
       transition: all .2s var(--ease);
     }
     .guild-pill:hover, .guild-pill.is-active {
       border-color: var(--coral); box-shadow: 0 0 0 3px var(--coral-tint);
     }
-    .guild-pill img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; }
+    .guild-pill img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
+    .role-tag {
+      font-family: var(--mono); font-size: .64rem; text-transform: uppercase; letter-spacing: .08em;
+      padding: .12rem .42rem; border-radius: 99px; background: var(--blush); color: var(--blush-i);
+    }
     .dash-grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
     .dash-row-toggle {
       display: flex; justify-content: space-between; align-items: center; gap: 1rem;
@@ -27,26 +41,17 @@
     }
     .dash-row-toggle b { font-size: .92rem; display: block; }
     .dash-row-toggle small { font-size: .78rem; color: var(--ink-2); }
-    .dash-field { display: flex; flex-direction: column; gap: .38rem; }
-    .dash-field label { font-size: .8rem; font-weight: 700; color: var(--ink-2); font-family: var(--mono); text-transform: uppercase; letter-spacing: .06em; }
+    .dash-field { display: flex; flex-direction: column; gap: .38rem; text-align: left; }
+    .dash-field label { font-size: .78rem; font-weight: 700; color: var(--ink-2); font-family: var(--mono); text-transform: uppercase; letter-spacing: .06em; }
     .dash-banner {
       display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem;
-      padding: 1rem 1.25rem; border-radius: 18px; border: 1px solid #f2676252; background: #fff5f2;
+      padding: .9rem 1.2rem; border-radius: 18px; border: 1px solid #6f8a5f55; background: #eef6ea;
       margin-bottom: 1.25rem;
     }
     .dash-toast {
       position: fixed; bottom: 22px; right: 22px; z-index: 250;
       padding: .85rem 1.25rem; border-radius: 14px; background: var(--ink); color: #fff;
       font-size: .9rem; font-weight: 600; box-shadow: var(--sh-2); display: none;
-    }
-    .dash-modal-bg {
-      position: fixed; inset: 0; z-index: 220; background: #1a0f0a80; backdrop-filter: blur(6px);
-      display: none; place-items: center; padding: 1.2rem;
-    }
-    .dash-modal-bg[data-open="true"] { display: grid; }
-    .dash-modal {
-      width: min(440px, 100%); background: #fffdf9; border: 1px solid var(--line);
-      border-radius: 24px; padding: 1.7rem; box-shadow: var(--sh-2);
     }
     @media (max-width: 720px) { .dash-grid-2 { grid-template-columns: 1fr; } }
   </style>
@@ -72,80 +77,92 @@
         <a class="wg-nav-link" href="/terms">Terms</a>
       </nav>
       <div class="wg-nav-cta" id="authHeaderBox">
-        <button class="wg-btn wg-btn-primary wg-btn-sm" id="openLoginBtn">Sign in with Discord</button>
+        <span style="font-size:.82rem;color:var(--ink-3);font-weight:600;">Discord Required</span>
       </div>
     </header>
 
     <main class="dash-shell">
-      <div class="dash-top">
-        <div>
-          <p class="v2-kicker"><span>KIKI Dashboard</span> Server Control</p>
-          <h1 class="w2-title" style="font-size:clamp(1.9rem,4vw,3rem);">Manage <span class="w2-em" id="activeGuildName">your server</span> visually.</h1>
+      <!-- 1. Strict Connect Discord Gate (Shown ONLY when not connected) -->
+      <section id="connectGate" style="display:none;">
+        <div class="connect-gate">
+          <div class="connect-ava"><img src="/assets/kiki-avatar.png" alt="KIKI" /></div>
+          <p class="v2-kicker" style="justify-content:center;"><span>Private Server Control</span></p>
+          <h1 style="margin:.6rem 0 .5rem;font-size:1.85rem;letter-spacing:-.03em;">Connect your <span class="w2-em">Discord</span></h1>
+          <p style="margin:0 0 1.35rem;font-size:.92rem;color:var(--ink-2);line-height:1.55;">
+            Sign in with Discord to access the Dashboard. Only servers where you are joined and are the <b>Owner</b> or <b>added KIKI</b> will appear.
+          </p>
+
+          <button class="wg-btn wg-btn-primary" id="oauthLoginBtn" style="width:100%;margin-bottom:.9rem;display:none;">
+            Connect with Discord (1-Click) →
+          </button>
+
+          <div id="otpStep1" style="display:flex;flex-direction:column;gap:.85rem;text-align:left;">
+            <div class="dash-field">
+              <label>Discord User ID or Username</label>
+              <input class="dash-input" id="otpIdentifier" placeholder="Enter your Discord ID or username" />
+            </div>
+            <button class="wg-btn wg-btn-primary" id="sendOtpBtn" style="width:100%;">Verify via KIKI Bot DM →</button>
+          </div>
+
+          <div id="otpStep2" style="display:none;flex-direction:column;gap:.85rem;text-align:left;">
+            <p style="font-size:.86rem;color:var(--mint-i);background:var(--mint);padding:.65rem .85rem;border-radius:12px;margin:0;" id="otpSentMsg"></p>
+            <div class="dash-field">
+              <label>6-Digit Verification Code</label>
+              <input class="dash-input" id="otpCodeInput" placeholder="123456" maxlength="6" />
+            </div>
+            <button class="wg-btn wg-btn-primary" id="verifyOtpBtn" style="width:100%;">Unlock My Servers →</button>
+          </div>
+
+          <p id="otpError" style="color:var(--coral-deep);font-size:.84rem;margin:.85rem 0 0;display:none;"></p>
         </div>
-        <div style="display:flex;gap:.6rem;flex-wrap:wrap;" id="guildListBar"></div>
-      </div>
+      </section>
 
-      <div class="dash-banner" id="authBanner">
-        <div>
-          <b id="authBannerTitle">Read-Only Preview Mode</b>
-          <div style="font-size:.86rem;color:var(--ink-2);" id="authBannerDesc">Sign in via KIKI Bot DM verification to edit &amp; save live server settings.</div>
+      <!-- 2. Authenticated Dashboard Workspace (Strictly hidden until Discord is connected) -->
+      <section id="dashWorkspace" style="display:none;">
+        <div class="dash-top">
+          <div>
+            <p class="v2-kicker"><span>KIKI Dashboard</span> Your Servers Only</p>
+            <h1 class="w2-title" style="font-size:clamp(1.9rem,4vw,3rem);">Manage <span class="w2-em" id="activeGuildName">your server</span> visually.</h1>
+          </div>
+          <div style="display:flex;gap:.6rem;flex-wrap:wrap;" id="guildListBar"></div>
         </div>
-        <button class="wg-btn wg-btn-primary wg-btn-sm" id="bannerLoginBtn">Sign in via Discord DM →</button>
-      </div>
 
-      <div class="dash-layout">
-        <!-- Sidebar -->
-        <aside class="dash-panel" style="display:flex;flex-direction:column;gap:.35rem;">
-          <button class="dash-nav-btn is-active" data-tab="overview">📊 Server Overview</button>
-          <button class="dash-nav-btn" data-tab="antinuke">🛡️ Anti-Nuke Fortress</button>
-          <button class="dash-nav-btn" data-tab="voicemaster">🔊 Voice Master</button>
-          <button class="dash-nav-btn" data-tab="deafafk">💤 Deaf AFK Mover</button>
-          <button class="dash-nav-btn" data-tab="leveling">👑 Leveling &amp; XP</button>
-          <button class="dash-nav-btn" data-tab="welcome">👋 Welcome &amp; AutoRole</button>
-          <button class="dash-nav-btn" data-tab="logging">📜 Audit Logging</button>
-          <hr style="border:none;border-top:1px solid var(--line);margin:.5rem 0;" />
-          <a class="dash-nav-btn" href="/commands">⚡ Command Library</a>
-          <a class="dash-nav-btn" href="/dev">🛠️ Developer Studio</a>
-        </aside>
+        <div class="dash-banner" id="authBanner">
+          <div>
+            <b id="authBannerTitle">Connected</b>
+            <div style="font-size:.86rem;color:var(--ink-2);" id="authBannerDesc"></div>
+          </div>
+          <a class="wg-btn wg-btn-ghost wg-btn-sm" id="addBotTopBtn" target="_blank" rel="noopener">➕ Add KIKI to Server</a>
+        </div>
 
-        <!-- Main Workspace -->
-        <section class="dash-panel" id="workspace">
-          <div id="tabContent">Loading server configuration...</div>
-        </section>
-      </div>
+        <div id="noGuildsCard" class="dash-panel" style="display:none;text-align:center;padding:2.5rem 1.5rem;">
+          <h2 style="margin:0 0 .5rem;">No Owned or Added Servers Found</h2>
+          <p style="color:var(--ink-2);max-width:46ch;margin:0 auto 1.3rem;">
+            You are currently not a member of any server where you are the <b>Server Owner</b> or where you <b>added KIKI</b>. Add KIKI to your server to manage it here.
+          </p>
+          <a class="wg-btn wg-btn-primary" id="emptyInviteBtn" target="_blank" rel="noopener">➕ Add KIKI to Discord →</a>
+        </div>
+
+        <div class="dash-layout" id="dashLayoutGrid">
+          <aside class="dash-panel" style="display:flex;flex-direction:column;gap:.35rem;">
+            <button class="dash-nav-btn is-active" data-tab="overview">📊 Server Overview</button>
+            <button class="dash-nav-btn" data-tab="antinuke">🛡️ Anti-Nuke Fortress</button>
+            <button class="dash-nav-btn" data-tab="voicemaster">🔊 Voice Master</button>
+            <button class="dash-nav-btn" data-tab="deafafk">💤 Deaf AFK Mover</button>
+            <button class="dash-nav-btn" data-tab="leveling">👑 Leveling &amp; XP</button>
+            <button class="dash-nav-btn" data-tab="welcome">👋 Welcome &amp; AutoRole</button>
+            <button class="dash-nav-btn" data-tab="logging">📜 Audit Logging</button>
+            <hr style="border:none;border-top:1px solid var(--line);margin:.5rem 0;" />
+            <a class="dash-nav-btn" href="/commands">⚡ Command Library</a>
+            <a class="dash-nav-btn" href="/dev">🛠️ Developer Studio</a>
+          </aside>
+
+          <section class="dash-panel" id="workspace">
+            <div id="tabContent">Loading your server settings...</div>
+          </section>
+        </div>
+      </section>
     </main>
-  </div>
-
-  <!-- Login Modal -->
-  <div class="dash-modal-bg" id="loginModal">
-    <div class="dash-modal">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.8rem;">
-        <h2 style="margin:0;font-size:1.35rem;letter-spacing:-.02em;">Sign in to KIKI Dashboard</h2>
-        <button onclick="closeLogin()" style="border:none;background:none;font-size:1.3rem;cursor:pointer;">✕</button>
-      </div>
-      <p style="font-size:.88rem;color:var(--ink-2);margin:0 0 1.1rem;">
-        Enter your Discord User ID or username. KIKI will DM you a 6-digit login code if you are an owner or server admin.
-      </p>
-
-      <div id="otpStep1" style="display:flex;flex-direction:column;gap:.85rem;">
-        <div class="dash-field">
-          <label>Discord User ID or Username</label>
-          <input class="dash-input" id="otpIdentifier" placeholder="e.g. 989411027798089778 or your_username" />
-        </div>
-        <button class="wg-btn wg-btn-primary" id="sendOtpBtn">Send DM Verification Code →</button>
-      </div>
-
-      <div id="otpStep2" style="display:none;flex-direction:column;gap:.85rem;">
-        <p style="font-size:.86rem;color:var(--mint-i);background:var(--mint);padding:.65rem .85rem;border-radius:12px;margin:0;" id="otpSentMsg"></p>
-        <div class="dash-field">
-          <label>6-Digit Verification Code</label>
-          <input class="dash-input" id="otpCodeInput" placeholder="123456" maxlength="6" />
-        </div>
-        <button class="wg-btn wg-btn-primary" id="verifyOtpBtn">Verify &amp; Unlock Dashboard</button>
-      </div>
-
-      <p id="otpError" style="color:var(--coral-deep);font-size:.84rem;margin:.85rem 0 0;display:none;"></p>
-    </div>
   </div>
 
   <div class="dash-toast" id="dashToast"></div>
@@ -154,7 +171,7 @@
     let guilds = [];
     let selectedGuildId = null;
     let guildDetails = null;
-    let me = { authenticated: false, manageableGuildIds: [] };
+    let me = { authenticated: false };
     let activeTab = 'overview';
     let otpUserId = '';
 
@@ -165,51 +182,62 @@
       setTimeout(() => t.style.display = 'none', 3200);
     }
 
-    function openLogin() { document.getElementById('loginModal').setAttribute('data-open', 'true'); }
-    function closeLogin() { document.getElementById('loginModal').setAttribute('data-open', 'false'); }
-    document.getElementById('openLoginBtn').addEventListener('click', openLogin);
-    document.getElementById('bannerLoginBtn').addEventListener('click', openLogin);
+    async function initDashboard() {
+      const meRes = await fetch('/api/dashboard/me').then(r => r.json());
+      me = meRes || { authenticated: false };
 
-    async function loadMeAndGuilds() {
-      const [meRes, gRes] = await Promise.all([
-        fetch('/api/dashboard/me').then(r => r.json()),
-        fetch('/api/public/guilds').then(r => r.json())
-      ]);
-      me = meRes || { authenticated: false, manageableGuildIds: [] };
-      guilds = gRes.guilds || [];
-
-      const headerBox = document.getElementById('authHeaderBox');
-      const banner = document.getElementById('authBanner');
-
-      if (me.authenticated) {
-        headerBox.innerHTML = `<span style="font-size:.84rem;font-weight:600;">👤 ${me.user.discordTag}</span> <button class="wg-btn wg-btn-ghost wg-btn-sm" onclick="logoutDash()">Logout</button>`;
-        banner.style.background = '#eef6ea';
-        banner.style.borderColor = '#6f8a5f55';
-        document.getElementById('authBannerTitle').textContent = `Signed in as ${me.user.discordTag}`;
-        document.getElementById('authBannerDesc').textContent = `Manageable servers unlocked: ${me.manageableGuildIds.length}. Click Save Changes inside any tab to update live bot settings.`;
-        document.getElementById('bannerLoginBtn').style.display = 'none';
-      } else {
-        document.getElementById('bannerLoginBtn').style.display = 'inline-flex';
+      if (me.inviteUrl) {
+        document.getElementById('addBotTopBtn').href = me.inviteUrl;
+        document.getElementById('emptyInviteBtn').href = me.inviteUrl;
       }
 
-      if (!selectedGuildId && guilds.length > 0) {
+      if (!me.authenticated) {
+        document.getElementById('connectGate').style.display = 'block';
+        document.getElementById('dashWorkspace').style.display = 'none';
+        if (me.hasOAuth) {
+          document.getElementById('oauthLoginBtn').style.display = 'inline-flex';
+        }
+        return;
+      }
+
+      document.getElementById('connectGate').style.display = 'none';
+      document.getElementById('dashWorkspace').style.display = 'block';
+      document.getElementById('authHeaderBox').innerHTML =
+        `<span style="font-size:.84rem;font-weight:600;">👤 ${me.user.discordTag}</span> <button class="wg-btn wg-btn-ghost wg-btn-sm" onclick="logoutDash()">Disconnect</button>`;
+
+      const gRes = await fetch('/api/dashboard/guilds').then(r => r.json());
+      guilds = gRes.guilds || [];
+
+      document.getElementById('authBannerTitle').textContent = `Connected as ${me.user.discordTag}`;
+      document.getElementById('authBannerDesc').textContent =
+        `Showing ${guilds.length} server${guilds.length === 1 ? '' : 's'} where you are joined and are Owner or Bot Adder.`;
+
+      if (guilds.length === 0) {
+        document.getElementById('noGuildsCard').style.display = 'block';
+        document.getElementById('dashLayoutGrid').style.display = 'none';
+        document.getElementById('activeGuildName').textContent = 'your servers';
+        return;
+      }
+
+      document.getElementById('noGuildsCard').style.display = 'none';
+      document.getElementById('dashLayoutGrid').style.display = 'grid';
+
+      if (!selectedGuildId || !guilds.some(g => g.id === selectedGuildId)) {
         selectedGuildId = guilds[0].id;
       }
       renderGuildPicker();
-      if (selectedGuildId) await loadGuildDetails(selectedGuildId);
+      await loadGuildDetails(selectedGuildId);
     }
 
     function renderGuildPicker() {
       const bar = document.getElementById('guildListBar');
-      if (guilds.length === 0) {
-        bar.innerHTML = '<span style="font-size:.86rem;color:var(--ink-3);">Waiting for bot guilds...</span>';
-        return;
-      }
       bar.innerHTML = guilds.map(g => `
         <button class="guild-pill ${g.id === selectedGuildId ? 'is-active' : ''}" onclick="selectGuild('${g.id}')">
           <img src="${g.iconUrl}" alt="${g.name}" />
           <div style="text-align:left;">
-            <b style="font-size:.86rem;display:block;">${g.name}</b>
+            <b style="font-size:.86rem;display:flex;align-items:center;gap:.35rem;">
+              ${g.name} <span class="role-tag">${g.accessRole || 'Owner'}</span>
+            </b>
             <small style="font-size:.72rem;color:var(--ink-3);">${g.memberCount} members</small>
           </div>
         </button>
@@ -240,55 +268,38 @@
     function renderTab() {
       const el = document.getElementById('tabContent');
       if (!guildDetails || !guildDetails.guild) {
-        el.innerHTML = '<p>No server selected.</p>';
+        el.innerHTML = '<p>Select a server above.</p>';
         return;
       }
 
       const g = guildDetails.guild;
       const s = guildDetails.settings || {};
-      const editable = Boolean(guildDetails.editable);
-      const dis = editable ? '' : 'disabled';
+      const ch = guildDetails.channels || { text: [], voice: [], categories: [] };
+      const roles = guildDetails.roles || [];
 
       if (activeTab === 'overview') {
         const sum = g.summary;
         el.innerHTML = `
           <h2 style="margin:0 0 .35rem;font-size:1.35rem;">Server Overview — ${g.name}</h2>
-          <p style="margin:0 0 1.25rem;color:var(--ink-2);font-size:.9rem;">Live module status synced with KIKI Cloud Engine.</p>
+          <p style="margin:0 0 1.25rem;color:var(--ink-2);font-size:.9rem;">Role: <b>${g.accessRole || 'Owner'}</b> · Live configuration synced with CloudSync.</p>
           <div class="dash-grid-2" style="margin-bottom:1.2rem;">
             <div class="dash-row-toggle"><div><b>🛡️ Master Anti-Nuke</b><small>${sum.enabledShields}/16 shields armed (${sum.punishment})</small></div><span>${sum.masterAntinuke ? '✅ ON' : '⚠️ OFF'}</span></div>
             <div class="dash-row-toggle"><div><b>🔊 Voice Master</b><small>Auto-delete empty rooms enabled</small></div><span>${sum.voiceMasterEnabled ? '✅ ON' : '⚠️ OFF'}</span></div>
             <div class="dash-row-toggle"><div><b>💤 Deaf AFK Mover</b><small>Timeout: ${sum.deafTimeoutMinutes} min</small></div><span>${sum.deafMoverEnabled ? '✅ ON' : '⚠️ OFF'}</span></div>
-            <div class="dash-row-toggle"><div><b>👑 Level Roles</b><small>${sum.levelRolesCount} configured roles • Chat XP ${sum.chatXpEnabled ? 'ON' : 'OFF'}</small></div><span>Active</span></div>
+            <div class="dash-row-toggle"><div><b>👑 Level Roles</b><small>${sum.levelRolesCount} roles • Chat XP ${sum.chatXpEnabled ? 'ON' : 'OFF'}</small></div><span>Active</span></div>
           </div>
-          ${editable ? `
-            <div class="dash-field" style="max-width:240px;margin-bottom:1rem;">
-              <label>Command Prefix</label>
-              <input class="dash-input" id="f_prefix" value="${s.prefix || '&'}" maxlength="5" />
-            </div>
-            <button class="wg-btn wg-btn-primary" onclick="saveSettings({ prefix: document.getElementById('f_prefix').value })">Save Prefix</button>
-          ` : `<p style="font-size:.86rem;color:var(--ink-3);">Sign in with Discord above to configure channels, roles, AFK mover &amp; Anti-Nuke.</p>`}
+          <div class="dash-field" style="max-width:240px;margin-bottom:1rem;">
+            <label>Command Prefix</label>
+            <input class="dash-input" id="f_prefix" value="${s.prefix || '&'}" maxlength="5" />
+          </div>
+          <button class="wg-btn wg-btn-primary" onclick="saveSettings({ prefix: document.getElementById('f_prefix').value })">Save Prefix</button>
         `;
-        return;
-      }
-
-      if (!editable) {
-        el.innerHTML = `
-          <h2 style="margin:0 0 .4rem;">Sign in Required 🔒</h2>
-          <p style="color:var(--ink-2);">Only authenticated Server Admins or Bot Owners can inspect channels and edit <b>${g.name}</b> settings.</p>
-          <button class="wg-btn wg-btn-primary" onclick="openLogin()">Sign in with Discord DM →</button>
-        `;
-        return;
-      }
-
-      const ch = guildDetails.channels || { text: [], voice: [], categories: [] };
-      const roles = guildDetails.roles || [];
-
-      if (activeTab === 'antinuke') {
+      } else if (activeTab === 'antinuke') {
         const ownerLock = !guildDetails.canOwnerControls;
         const modKeys = Object.keys(s.antinuke_modules || {});
         el.innerHTML = `
           <h2 style="margin:0 0 .3rem;">🛡️ Anti-Nuke Fortress</h2>
-          <p style="margin:0 0 1rem;color:var(--ink-2);font-size:.88rem;">${ownerLock ? '⚠️ Strict Ownership Policy: Only Server Owner or Bot Owner can modify Anti-Nuke.' : 'Configure 16+ live Anti-Nuke protection shields.'}</p>
+          <p style="margin:0 0 1rem;color:var(--ink-2);font-size:.88rem;">${ownerLock ? '⚠️ Strict Ownership Policy: Only Server Owner can modify Anti-Nuke.' : 'Configure 16+ live Anti-Nuke protection shields.'}</p>
           <div style="display:grid;gap:.75rem;margin-bottom:1rem;">
             <label class="dash-row-toggle"><div><b>Master Anti-Nuke</b><small>Enables global protection across the guild</small></div><input class="dash-switch" type="checkbox" id="f_master_antinuke" ${s.master_antinuke ? 'checked' : ''} ${ownerLock ? 'disabled' : ''} /></label>
             <div class="dash-field"><label>Punishment Action</label>
@@ -435,6 +446,11 @@
       });
     });
 
+    document.getElementById('oauthLoginBtn').addEventListener('click', async () => {
+      const r = await fetch('/api/dashboard/auth/oauth/url').then(x => x.json());
+      if (r.url) location.href = r.url;
+    });
+
     document.getElementById('sendOtpBtn').addEventListener('click', async () => {
       const errEl = document.getElementById('otpError');
       errEl.style.display = 'none';
@@ -446,7 +462,7 @@
       });
       const d = await r.json();
       if (!r.ok) {
-        errEl.textContent = d.error || 'Failed to send OTP';
+        errEl.textContent = d.error || 'Failed to send code';
         errEl.style.display = 'block';
         return;
       }
@@ -471,9 +487,8 @@
         errEl.style.display = 'block';
         return;
       }
-      closeLogin();
-      showToast('✅ Signed in as ' + d.user.discordTag);
-      await loadMeAndGuilds();
+      showToast('✅ Connected as ' + d.user.discordTag);
+      await initDashboard();
     });
 
     window.logoutDash = async function() {
@@ -481,7 +496,7 @@
       location.reload();
     };
 
-    loadMeAndGuilds();
+    initDashboard();
   </script>
 </body>
 </html>

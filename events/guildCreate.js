@@ -1,5 +1,5 @@
 // KIKI Bot - Guild Join Event (Greeting & Slash Sync Only — NO Auto-Creation without &setupall!)
-const { ChannelType, PermissionFlagsBits, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { ChannelType, PermissionFlagsBits, AuditLogEvent, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 const chalk = require('chalk');
 const KIKI = require('../utils/kiki.js');
 const KikiEmbed = require('../utils/embed.js');
@@ -15,13 +15,26 @@ module.exports = {
       await guild.channels.fetch().catch(() => {});
       await guild.roles.fetch().catch(() => {});
 
-      // 2. Initialize Guild entry in config (clean state, NOT configured yet)
+      // 2. Detect who added KIKI (BotAdd audit log) & initialize Guild entry in config
+      let addedBy = null;
+      try {
+        if (guild.members.me?.permissions.has(PermissionFlagsBits.ViewAuditLog)) {
+          const logs = await guild.fetchAuditLogs({ type: AuditLogEvent.BotAdd, limit: 10 }).catch(() => null);
+          const hit = logs?.entries.find(e => e.target?.id === client.user?.id);
+          if (hit?.executor?.id) addedBy = String(hit.executor.id);
+        }
+      } catch {}
+
       const cfg = KIKI.loadConfig();
       if (!cfg.guilds) cfg.guilds = {};
       if (!cfg.guilds[guild.id]) {
         cfg.guilds[guild.id] = {
-          configured: false
+          configured: false,
+          ...(addedBy ? { added_by: addedBy } : {})
         };
+        KIKI.saveConfig(cfg);
+      } else if (addedBy && !cfg.guilds[guild.id].added_by) {
+        cfg.guilds[guild.id].added_by = addedBy;
         KIKI.saveConfig(cfg);
       }
 
