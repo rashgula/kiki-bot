@@ -6,6 +6,7 @@ module.exports = {
   BOT_NAME: 'KIKI',
   BOT_VERSION: '2.2',
   BOT_TAGLINE: '🔮 Gothic Utility | Dark Arts Discord Engine',
+  PUBLIC_DASHBOARD_URL: process.env.DASHBOARD_BASE_URL || 'https://kiki-bot-dashboard.pages.dev',
   AVATAR_URL: 'https://cdn.discordapp.com/avatars/1571080458404503684/1b7adc30ec0832f0d9d49e091c56344e.webp?size=1024',
   BANNER_URL: 'https://cdn.discordapp.com/banners/1571080458404503684/8891ea481996887e95f36d668f12fcdb.webp?size=1024',
 

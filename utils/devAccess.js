@@ -86,6 +86,11 @@ function getDashboardBaseUrl(req = null) {
     }
   }
 
+  if (process.env.RAILWAY_PUBLIC_DOMAIN || process.env.RAILWAY_STATIC_URL) {
+    const publicBrandUrl = normalizeBaseUrl(config.PUBLIC_DASHBOARD_URL);
+    if (publicBrandUrl) return publicBrandUrl;
+  }
+
   if (process.env.RAILWAY_PUBLIC_DOMAIN) {
     return `https://${process.env.RAILWAY_PUBLIC_DOMAIN.replace(/\/+$/, '')}`;
   }
