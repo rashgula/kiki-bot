@@ -61,13 +61,31 @@ function isSoleOwner(userId) {
   return getSoleOwnerIds().includes(String(userId).trim());
 }
 
+function normalizeBaseUrl(raw) {
+  const s = String(raw || '').trim().replace(/\/+$/, '');
+  if (!s) return null;
+  if (/^https?:\/\//i.test(s)) return s;
+  if (/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(s)) return `http://${s}`;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?$/i.test(s)) return `https://${s}`;
+  return null;
+}
+
 function getDashboardBaseUrl(req = null) {
   const state = loadState();
-  const vaultUrl = state.vault?.dashboardBaseUrl;
-  if (vaultUrl && /^https?:\/\//i.test(vaultUrl)) return vaultUrl.replace(/\/+$/, '');
-  if (process.env.DASHBOARD_BASE_URL && /^https?:\/\//i.test(process.env.DASHBOARD_BASE_URL)) {
-    return process.env.DASHBOARD_BASE_URL.replace(/\/+$/, '');
+  const vaultUrl = normalizeBaseUrl(state.vault?.dashboardBaseUrl);
+  if (vaultUrl) return vaultUrl;
+
+  const envCustom = normalizeBaseUrl(process.env.DASHBOARD_BASE_URL || process.env.CUSTOM_DOMAIN);
+  if (envCustom) return envCustom;
+
+  if (req && (req.headers?.['x-forwarded-host'] || req.headers?.host)) {
+    const fwdHost = String(req.headers['x-forwarded-host'] || req.headers.host).split(',')[0].trim();
+    if (fwdHost && !/\.up\.railway\.app$/i.test(fwdHost) && !/localhost|127\.0\.0\.1/i.test(fwdHost)) {
+      const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+      return `${proto}://${fwdHost}`;
+    }
   }
+
   if (process.env.RAILWAY_PUBLIC_DOMAIN) {
     return `https://${process.env.RAILWAY_PUBLIC_DOMAIN.replace(/\/+$/, '')}`;
   }

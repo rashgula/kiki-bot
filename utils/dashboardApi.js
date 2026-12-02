@@ -462,6 +462,9 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     '/commands/': 'commands.html',
     '/dashboard': 'dashboard.html',
     '/dashboard/': 'dashboard.html',
+    '/kiki-bot-dashboard': 'dashboard.html',
+    '/kiki-bot-dashboard/': 'dashboard.html',
+    '/panel': 'dashboard.html',
     '/login': 'dashboard.html',
     '/privacy': 'legal.html',
     '/terms': 'legal.html'
