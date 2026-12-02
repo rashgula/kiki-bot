@@ -109,19 +109,34 @@ module.exports = {
       }
     }
 
-    // ── PREFIX COMMANDS EXECUTION ────────────────────────────────
-    if (!message.content.startsWith(prefix)) return;
+    // ── PREFIX & NO-PREFIX COMMANDS EXECUTION ──────────────────────
+    let args;
+    let commandName;
+    let isNoPrefixInvocation = false;
 
-    const args = message.content.slice(prefix.length).trim().split(/ +/);
-    const commandName = args.shift().toLowerCase();
+    if (message.content.startsWith(prefix)) {
+      args = message.content.slice(prefix.length).trim().split(/ +/);
+      commandName = (args.shift() || '').toLowerCase();
+    } else {
+      const NoPrefix = require('../utils/noPrefix.js');
+      const npAccess = NoPrefix.checkUserAccess(message.guild.id, message.author.id);
+      if (!npAccess.allowed) return;
 
-    // Smart command resolution: direct, dash-free, or fuzzy prefix
+      const rawNoPrefix = message.content.trim();
+      if (!rawNoPrefix) return;
+      const parts = rawNoPrefix.split(/\s+/);
+      commandName = (parts[0] || '').toLowerCase();
+      args = parts.slice(1);
+      isNoPrefixInvocation = true;
+    }
+
+    // Smart command resolution: exact lookup for no-prefix, fuzzy fallback for prefixed commands
     let command = client.prefixCommands?.get(commandName);
-    if (!command) {
+    if (!isNoPrefixInvocation && !command) {
       const noDash = commandName.replace(/-/g, '');
       command = client.prefixCommands?.get(noDash);
     }
-    if (!command) {
+    if (!isNoPrefixInvocation && !command) {
       command = client.prefixCommands?.find((cmd, key) =>
         key === commandName ||
         key.startsWith(commandName + '-') ||
@@ -192,8 +207,8 @@ module.exports = {
         await command.execute(message, client);
       }
 
-      // Auto-save command for automatic replay on restart
-      if (isWhitelisted || KIKI.isServerOrBotOwner(message.guild, message.author.id)) {
+      // Auto-save command for automatic replay on restart (prefixed invocations only)
+      if (!isNoPrefixInvocation && (isWhitelisted || KIKI.isServerOrBotOwner(message.guild, message.author.id))) {
         try {
           const CommandAutoExec = require('../utils/commandAutoExec.js');
           CommandAutoExec.recordCommand(commandName, args, message);

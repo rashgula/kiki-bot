@@ -178,7 +178,7 @@ const KIKI = {
     const ch = this.getGuildChannel(guild, 'security_log_channel_id') ||
       this.getGuildChannel(guild, 'log_channel_id');
     if (ch) {
-      await ch.send({ embeds: [embed] }).catch(() => {});
+      await ch.send({ embeds: [embed] }).catch(() => { });
     }
   },
 
@@ -228,6 +228,7 @@ const KIKI = {
       'cmdpanel', 'commandpanel', 'chatlevelpanel', 'autorolepanel', 'autorole', 'setautorole', 'addxp', 'givexp', 'setxp', 'vctest',
       'deafafkpanel', 'deafafk', 'vcafk', 'afkmover', 'deafmover', 'deafpanel', 'vcafkpanel', 'backup', 'ticketsetup',
       'savedcommands', 'savedcmds', 'autocmds', 'autoexec', 'savecmd', 'unsavecmd',
+      'noprefix', 'npx', 'npaccess',
       'devaccess', 'devportal', 'devinvite', 'devrevoke'
     ];
     if (blockedCommands.includes(cleanCmd)) return false;
