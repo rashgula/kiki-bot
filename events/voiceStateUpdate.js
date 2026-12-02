@@ -26,6 +26,12 @@ module.exports = {
       console.error('[VOICE MASTER ERROR]', e.message);
     }
 
+    // 2B. Music Engine Auto-Cleanup Handler
+    try {
+      const MusicEngine = require('../utils/musicEngine.js');
+      MusicEngine.handleVoiceStateUpdate(oldState, newState);
+    } catch {}
+
     // Resolve member with fetch fallback
     let member = newState.member || oldState.member;
     const userId = newState.id || oldState.id;

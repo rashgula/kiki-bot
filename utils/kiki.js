@@ -190,10 +190,12 @@ const KIKI = {
   PROTECTED_CATEGORIES: ['admin', 'moderation', 'antinuke', 'nuke', 'security'],
 
   // Default allowed public categories for all users
-  DEFAULT_PUBLIC_CATEGORIES: ['economy', 'fun', 'games', 'social', 'utility'],
+  DEFAULT_PUBLIC_CATEGORIES: ['economy', 'fun', 'games', 'music', 'social', 'utility'],
 
   // Default allowed public commands for standard servers
   DEFAULT_PUBLIC_COMMANDS: [
+    'play', 'song', 'music', 'bajao', 'skip', 'next', 'stop', 'leave', 'dc', 'disconnect',
+    'pause', 'resume', 'queue', 'q', 'playlist', 'volume', 'vol', 'nowplaying', 'np', 'loop', 'repeat',
     'rank', 'level', 'vcrank', 'vclevel', 'xp',
     'leaderboard', 'top', 'vctop', 'lb',
     'chatrank', 'chatlevel', 'crank', 'clevel', 'cxp',

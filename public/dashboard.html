@@ -146,6 +146,7 @@
         <div class="dash-layout" id="dashLayoutGrid">
           <aside class="dash-panel" style="display:flex;flex-direction:column;gap:.35rem;">
             <button class="dash-nav-btn is-active" data-tab="overview">📊 Server Overview</button>
+            <button class="dash-nav-btn" data-tab="music">🎵 Music Player</button>
             <button class="dash-nav-btn" data-tab="antinuke">🛡️ Anti-Nuke Fortress</button>
             <button class="dash-nav-btn" data-tab="voicemaster">🔊 Voice Master</button>
             <button class="dash-nav-btn" data-tab="deafafk">💤 Deaf AFK Mover</button>
@@ -284,6 +285,7 @@
           <p style="margin:0 0 1.25rem;color:var(--ink-2);font-size:.9rem;">Role: <b>${g.accessRole || 'Owner'}</b> · Live configuration synced with CloudSync.</p>
           <div class="dash-grid-2" style="margin-bottom:1.2rem;">
             <div class="dash-row-toggle"><div><b>🛡️ Master Anti-Nuke</b><small>${sum.enabledShields}/16 shields armed (${sum.punishment})</small></div><span>${sum.masterAntinuke ? '✅ ON' : '⚠️ OFF'}</span></div>
+            <div class="dash-row-toggle"><div><b>🎵 Music System</b><small>${guildDetails.musicState?.active ? 'Playing: ' + (guildDetails.musicState.current?.title || 'Queue Active') : 'Ready (&play song)'}</small></div><span>${sum.musicEnabled !== false ? '✅ ON' : '⚠️ OFF'}</span></div>
             <div class="dash-row-toggle"><div><b>🔊 Voice Master</b><small>Auto-delete empty rooms enabled</small></div><span>${sum.voiceMasterEnabled ? '✅ ON' : '⚠️ OFF'}</span></div>
             <div class="dash-row-toggle"><div><b>💤 Deaf AFK Mover</b><small>Timeout: ${sum.deafTimeoutMinutes} min</small></div><span>${sum.deafMoverEnabled ? '✅ ON' : '⚠️ OFF'}</span></div>
             <div class="dash-row-toggle"><div><b>👑 Level Roles</b><small>${sum.levelRolesCount} roles • Chat XP ${sum.chatXpEnabled ? 'ON' : 'OFF'}</small></div><span>Active</span></div>
@@ -293,6 +295,58 @@
             <input class="dash-input" id="f_prefix" value="${s.prefix || '&'}" maxlength="5" />
           </div>
           <button class="wg-btn wg-btn-primary" onclick="saveSettings({ prefix: document.getElementById('f_prefix').value })">Save Prefix</button>
+        `;
+      } else if (activeTab === 'music') {
+        const ms = guildDetails.musicState || {};
+        const cur = ms.current;
+        el.innerHTML = `
+          <h2 style="margin:0 0 .3rem;">🎵 Live Music Player &amp; Settings</h2>
+          <p style="margin:0 0 1rem;color:var(--ink-2);font-size:.88rem;">Play songs in any voice channel, control live playback, and configure Music defaults.</p>
+
+          <div style="padding:1.1rem;border-radius:18px;border:1px solid var(--line);background:var(--p1);margin-bottom:1.1rem;">
+            <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between;">
+              <div style="display:flex;gap:.9rem;align-items:center;">
+                <img src="${cur?.thumbnail || '/assets/kiki-avatar.png'}" style="width:58px;height:58px;border-radius:14px;object-fit:cover;border:1px solid var(--line);" alt="Track" />
+                <div>
+                  <b style="font-size:1rem;display:block;">${cur ? cur.title : 'No song currently playing'}</b>
+                  <small style="color:var(--ink-2);">${cur ? `${cur.author} • ${cur.durationText} • VC: ${ms.voiceChannelName || 'Connected'}` : 'Type &play &lt;song name&gt; in Discord or play directly below'}</small>
+                </div>
+              </div>
+              <div style="display:flex;gap:.45rem;flex-wrap:wrap;">
+                <button class="wg-btn wg-btn-ghost wg-btn-sm" onclick="musicAction('toggle')" ${ms.active ? '' : 'disabled'}>${ms.paused ? '▶️ Resume' : '⏸️ Pause'}</button>
+                <button class="wg-btn wg-btn-ghost wg-btn-sm" onclick="musicAction('skip')" ${ms.active ? '' : 'disabled'}>⏭️ Skip</button>
+                <button class="wg-btn wg-btn-ghost wg-btn-sm" onclick="musicAction('loop')" ${ms.active ? '' : 'disabled'}>🔁 Loop: ${(ms.loop || 'off').toUpperCase()}</button>
+                <button class="wg-btn wg-btn-primary wg-btn-sm" onclick="musicAction('stop')" ${ms.active ? '' : 'disabled'}>⏹️ Stop</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="dash-grid-2" style="margin-bottom:1.1rem;">
+            <div class="dash-field"><label>Play Song by Name or URL</label><input class="dash-input" id="m_query" placeholder="e.g. Kesariya Brahmastra or YouTube link" /></div>
+            <div class="dash-field"><label>Target Voice Channel</label><select class="dash-select" id="m_vc">${optList(ch.voice, ms.voiceChannelId || '', '— Auto / Joined VC —')}</select></div>
+          </div>
+          <button class="wg-btn wg-btn-primary" style="margin-bottom:1.4rem;" onclick="musicAction('play', { query: document.getElementById('m_query').value, voiceChannelId: document.getElementById('m_vc').value })">🎵 Play / Add to Queue</button>
+
+          ${ms.queue && ms.queue.length ? `
+            <div style="margin-bottom:1.4rem;">
+              <b style="font-size:.9rem;display:block;margin-bottom:.5rem;">Up Next (${ms.queue.length})</b>
+              <div style="display:grid;gap:.4rem;">
+                ${ms.queue.slice(0, 8).map((t, i) => `<div class="dash-row-toggle" style="padding:.55rem .8rem;"><span><b>${i + 1}.</b> ${t.title}</span><small>${t.durationText}</small></div>`).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          <hr style="border:none;border-top:1px solid var(--line);margin:1.2rem 0;" />
+          <div style="display:grid;gap:.9rem;margin-bottom:1.1rem;">
+            <label class="dash-row-toggle"><div><b>Enable Music System</b><small>Allow members to use &amp;play, &amp;skip, &amp;queue</small></div><input class="dash-switch" type="checkbox" id="f_music_en" ${s.music_enabled !== false ? 'checked' : ''} /></label>
+            <div class="dash-field"><label>Default Volume (5-150%)</label><input class="dash-input" type="number" min="5" max="150" id="f_music_vol" value="${s.music_default_volume || 80}" /></div>
+            <div class="dash-field"><label>Optional DJ Role</label><select class="dash-select" id="f_music_dj">${optList(roles, s.music_dj_role_id, '— Everyone Can Use —')}</select></div>
+          </div>
+          <button class="wg-btn wg-btn-ghost" onclick="saveSettings({
+            music_enabled: document.getElementById('f_music_en').checked,
+            music_default_volume: Number(document.getElementById('f_music_vol').value || 80),
+            music_dj_role_id: document.getElementById('f_music_dj').value
+          })">Save Music Preferences</button>
         `;
       } else if (activeTab === 'antinuke') {
         const ownerLock = !guildDetails.canOwnerControls;
@@ -408,6 +462,24 @@
         `;
       }
     }
+
+    window.musicAction = async function(action, extra = {}) {
+      if (!selectedGuildId) return;
+      showToast('🎵 Updating player...');
+      const res = await fetch(`/api/dashboard/guild/${selectedGuildId}/music`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, ...extra })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast('❌ ' + (data.error || 'Music action failed'));
+        return;
+      }
+      if (data.musicState) guildDetails.musicState = data.musicState;
+      showToast('🎵 ' + (data.message || 'Music player updated!'));
+      renderTab();
+    };
 
     window.saveSettings = async function(payload) {
       if (!selectedGuildId) return;

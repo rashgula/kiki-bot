@@ -8,18 +8,33 @@
     "deploy": "node deploy-commands.js",
     "update-profile": "node scripts/update-profile.js"
   },
-  "keywords": ["discord", "bot", "kiki", "gothic", "purple", "nuke", "antinuke"],
+  "keywords": [
+    "discord",
+    "bot",
+    "kiki",
+    "gothic",
+    "purple",
+    "nuke",
+    "antinuke"
+  ],
   "author": "KIKI Bot",
   "license": "ISC",
   "engines": {
     "node": ">=18.0.0"
   },
   "dependencies": {
+    "@discordjs/voice": "^0.19.2",
+    "@distube/ytdl-core": "^5.2.1",
+    "@snazzah/davey": "^0.2.0",
+    "axios": "^1.7.2",
+    "chalk": "^4.1.2",
     "discord.js": "^14.15.3",
     "dotenv": "^16.4.5",
-    "chalk": "^4.1.2",
-    "axios": "^1.7.2",
+    "ffmpeg-static": "^5.3.0",
+    "libsodium-wrappers": "^0.8.4",
+    "ms": "^2.1.3",
     "node-fetch": "^2.7.0",
-    "ms": "^2.1.3"
+    "opusscript": "^0.0.8",
+    "prism-media": "^1.3.5"
   }
 }

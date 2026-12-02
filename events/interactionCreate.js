@@ -129,6 +129,13 @@ module.exports = {
       const { customId } = interaction;
 
       try {
+        // Music Player Buttons
+        if (customId.startsWith('music_')) {
+          const MusicEngine = require('../utils/musicEngine.js');
+          await MusicEngine.handleButton(interaction);
+          return;
+        }
+
         // Saved Commands Panel buttons
         if (customId.startsWith('sec_btn_')) {
           const secHandler = require('../commands/admin/savedcommands.js');

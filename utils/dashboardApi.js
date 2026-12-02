@@ -11,6 +11,7 @@ const config = require('../config.js');
 const DevAccess = require('./devAccess.js');
 const DevSecrets = require('./devSecrets.js');
 const CloudSync = require('./cloudSync.js');
+const MusicEngine = require('./musicEngine.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const PUBLIC_DIR = path.join(REPO_ROOT, 'public');
@@ -295,7 +296,8 @@ function buildSanitizedGuildConfig(guild, cfg) {
       chatXpEnabled: Boolean(gData.chat_xp_enabled ?? cfg.chat_xp_enabled ?? true),
       chatLevelAlerts: Boolean(gData.chat_level_alerts ?? cfg.chat_level_alerts ?? true),
       levelStackRoles: Boolean(gData.level_stack_roles ?? cfg.level_stack_roles ?? true),
-      levelRolesCount: Object.keys(gData.level_roles || cfg.level_roles || {}).length
+      levelRolesCount: Object.keys(gData.level_roles || cfg.level_roles || {}).length,
+      musicEnabled: gData.music_enabled !== undefined ? Boolean(gData.music_enabled) : true
     }
   };
 }
@@ -330,6 +332,7 @@ function buildEditableGuildDetails(guild, cfg, canOwnerControls) {
     canOwnerControls,
     channels: { text: textChannels, voice: voiceChannels, categories },
     roles,
+    musicState: MusicEngine.getGuildPlayerState(guild.id),
     settings: {
       prefix: gData.prefix || cfg.prefix || config.PREFIX || '&',
       antinuke: Boolean(gData.antinuke ?? cfg.antinuke),
@@ -355,6 +358,9 @@ function buildEditableGuildDetails(guild, cfg, canOwnerControls) {
       chat_level_channel_id: gData.chat_level_channel_id || cfg.chat_level_channel_id || '',
       level_channel_id: gData.level_channel_id || cfg.level_channel_id || '',
       level_stack_roles: Boolean(gData.level_stack_roles ?? cfg.level_stack_roles ?? true),
+      music_enabled: gData.music_enabled !== undefined ? Boolean(gData.music_enabled) : true,
+      music_default_volume: Number(gData.music_default_volume ?? 80),
+      music_dj_role_id: gData.music_dj_role_id || '',
       security_log_channel_id: gData.security_log_channel_id || cfg.security_log_channel_id || '',
       voice_log_channel_id: gData.voice_log_channel_id || cfg.voice_log_channel_id || '',
       chat_log_channel_id: gData.chat_log_channel_id || cfg.chat_log_channel_id || '',
@@ -609,15 +615,15 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       return sendJson(res, 200, { success: true }, { 'Set-Cookie': clearSessionCookie() }), true;
     }
 
-    // Match /api/dashboard/guild/:guildId(/settings)?
-    const guildMatch = pathname.match(/^\/api\/dashboard\/guild\/(\d{17,20})(\/settings)?$/);
+    // Match /api/dashboard/guild/:guildId(/settings|/music)?
+    const guildMatch = pathname.match(/^\/api\/dashboard\/guild\/(\d{17,20})(?:\/(settings|music))?$/);
     if (guildMatch) {
       if (!session) {
         return sendJson(res, 401, { error: 'Please connect Discord first to access server dashboard.' }), true;
       }
 
       const guildId = guildMatch[1];
-      const isSettingsPost = Boolean(guildMatch[2]);
+      const subAction = guildMatch[2] || null;
       const guild = client?.guilds?.cache?.get(guildId);
       if (!guild) return sendJson(res, 404, { error: 'Server not found or bot is not in this server.' }), true;
 
@@ -626,7 +632,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         return sendJson(res, 403, { error: 'Access Denied: Sirf wahi servers access kiye ja sakte hain jisme aap joined hain aur Owner ya bot-adder hain.' }), true;
       }
 
-      if (method === 'GET' && !isSettingsPost) {
+      if (method === 'GET' && !subAction) {
         const cfg = KIKI.loadConfig();
         const summary = buildSanitizedGuildConfig(guild, cfg);
         return sendJson(res, 200, {
@@ -640,7 +646,48 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         }), true;
       }
 
-      if (method === 'POST' && isSettingsPost) {
+      if (method === 'POST' && subAction === 'music') {
+        const body = await readJsonBody(req);
+        const action = String(body.action || '').toLowerCase();
+
+        if (action === 'play') {
+          const query = String(body.query || '').trim();
+          if (!query) return sendJson(res, 400, { error: 'Enter a song name or YouTube URL.' }), true;
+
+          const member = guild.members.cache.get(session.discordId) || await guild.members.fetch(session.discordId).catch(() => null);
+          let targetVc = null;
+          if (body.voiceChannelId) {
+            targetVc = guild.channels.cache.get(String(body.voiceChannelId));
+          }
+          if (!targetVc && member?.voice?.channel) {
+            targetVc = member.voice.channel;
+          }
+          if (!targetVc || targetVc.type !== ChannelType.GuildVoice) {
+            return sendJson(res, 400, { error: 'Select a Voice Channel or join one in Discord first!' }), true;
+          }
+
+          const out = await MusicEngine.play(guild, targetVc, null, query, { id: session.discordId, tag: session.discordTag });
+          return sendJson(res, 200, {
+            success: true,
+            message: out.status === 'queued' ? `Queued: ${out.track.title}` : `Playing: ${out.track.title} in ${targetVc.name}`,
+            musicState: MusicEngine.getGuildPlayerState(guild.id)
+          }), true;
+        }
+
+        if (action === 'toggle') MusicEngine.togglePause(guild.id);
+        else if (action === 'skip') MusicEngine.skip(guild.id);
+        else if (action === 'stop') MusicEngine.destroyQueue(guild.id);
+        else if (action === 'loop') MusicEngine.setLoop(guild.id, body.mode || null);
+        else if (action === 'volume') MusicEngine.setVolume(guild.id, body.volume);
+        else return sendJson(res, 400, { error: 'Unknown music action.' }), true;
+
+        return sendJson(res, 200, {
+          success: true,
+          musicState: MusicEngine.getGuildPlayerState(guild.id)
+        }), true;
+      }
+
+      if (method === 'POST' && subAction === 'settings') {
 
         const body = await readJsonBody(req);
         const cfg = KIKI.loadConfig();
@@ -655,7 +702,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         const channelFields = [
           'welcome_channel_id', 'leave_channel_id', 'autorole_id',
           'voice_master_category_id', 'voice_master_channel_id', 'voice_master_log_channel_id',
-          'deaf_afk_channel_id', 'chat_level_channel_id', 'level_channel_id',
+          'deaf_afk_channel_id', 'chat_level_channel_id', 'level_channel_id', 'music_dj_role_id',
           'security_log_channel_id', 'voice_log_channel_id', 'chat_log_channel_id', 'log_channel_id'
         ];
         for (const f of channelFields) {
@@ -667,11 +714,14 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         if (typeof body.leave_message === 'string') gData.leave_message = body.leave_message.slice(0, 1000);
 
         const boolFields = [
-          'voice_master_enabled', 'deaf_mover_enabled',
+          'voice_master_enabled', 'deaf_mover_enabled', 'music_enabled',
           'chat_xp_enabled', 'chat_level_alerts', 'level_stack_roles'
         ];
         for (const bf of boolFields) {
           if (typeof body[bf] === 'boolean') gData[bf] = body[bf];
+        }
+        if (body.music_default_volume !== undefined) {
+          gData.music_default_volume = Math.max(5, Math.min(150, parseInt(body.music_default_volume, 10) || 80));
         }
 
         if (body.deaf_timeout_minutes !== undefined) {
@@ -726,8 +776,8 @@ async function syncBotProfileBio(client) {
       : `🌐 Dashboard: Type &dashboard to open Website & Panel`;
 
     const description =
-      `🔮 KIKI — All-in-One Discord Bot | ${client.totalCommands || '1,143+'} Commands\n` +
-      `🛡️ Master Anti-Nuke • 🔊 Voice Master • 👑 Leveling\n` +
+      `🔮 KIKI — All-in-One Discord Bot | ${client.totalCommands || '1,152+'} Commands\n` +
+      `🛡️ Anti-Nuke • 🎵 Music Player • 🔊 Voice Master\n` +
       `${dashboardLine}`;
 
     // Edit description cleanly (avoid combining customInstallURL + installParams which Discord API rejects)
