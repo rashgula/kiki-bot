@@ -593,26 +593,19 @@ async function syncBotProfileBio(client) {
   if (!client || !client.application) return null;
   try {
     await client.application.fetch().catch(() => {});
-    const inviteUrl = KIKI.getBotInviteUrl(client.user?.id);
     const baseUrl = DevAccess.getDashboardBaseUrl();
     const isPublicUrl = Boolean(baseUrl && !/localhost|127\.0\.0\.1/i.test(baseUrl));
     const dashboardLine = isPublicUrl
       ? `🌐 Dashboard: ${baseUrl}/dashboard`
-      : `🌐 Dashboard: Type &dashboard or click Add App`;
+      : `🌐 Dashboard: Type &dashboard to open Website & Panel`;
 
     const description =
       `🔮 KIKI — All-in-One Discord Bot | ${client.totalCommands || '1,143+'} Commands\n` +
       `🛡️ Master Anti-Nuke • 🔊 Voice Master • 👑 Leveling\n` +
       `${dashboardLine}`;
 
-    await client.application.edit({
-      customInstallURL: inviteUrl,
-      installParams: {
-        scopes: ['bot', 'applications.commands'],
-        permissions: new PermissionsBitField(['Administrator'])
-      },
-      description
-    });
+    // Edit description cleanly (avoid combining customInstallURL + installParams which Discord API rejects)
+    await client.application.edit({ description });
     return { updated: true, description, dashboardUrl: isPublicUrl ? `${baseUrl}/dashboard` : null };
   } catch (err) {
     return { updated: false, error: err.message };
