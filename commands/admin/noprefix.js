@@ -42,13 +42,13 @@ function buildListEmbed(guild) {
     `**🏠 Server-Wide Mode (${guild?.name || 'Server'}):** ${serverStatus}\n\n` +
     `**👑 Global No-Prefix Users (${sum.globalUsers.length}):**\n${gUsersText}\n\n` +
     `**🛡️ Server No-Prefix Users (${sum.serverUsers.length}):**\n${sUsersText}\n\n` +
-    '**Commands Guide:**\n' +
-    '• `&noprefix add @user [time] [global]` — User ko no-prefix do *(e.g. `10m`, `2h`, `7d`, `perm`)*\n' +
-    '• `&noprefix time <@user|server|global> <duration>` — Time limit set/change karo *(ya `off`)*\n' +
-    '• `&noprefix remove @user [global]` — User ka no-prefix hatao\n' +
-    '• `&noprefix server <on|off> [time]` — Poore server ke liye on/off karo *(Admin)*\n' +
-    '• `&noprefix global <on|off> [time]` — Poore bot ke liye globally on/off *(Bot Owner)*\n' +
-    '• `&noprefix status [@user]` — Apna ya kisi user ka active status/time dekho'
+    '**Commands Guide (`&noprefix` or `&np`):**\n' +
+    '• `&np add @user [time] [global]` — User ko no-prefix do *(e.g. `10m`, `2h`, `7d`, `perm`)*\n' +
+    '• `&np time <@user|server|global> <duration>` — Time limit set/change karo *(ya `off`)*\n' +
+    '• `&np remove @user [global]` — User ka no-prefix hatao\n' +
+    '• `&np server <on|off> [time]` — Poore server ke liye on/off karo *(Admin)*\n' +
+    '• `&np global <on|off> [time]` — Poore bot ke liye globally on/off *(Global Admin / Owner)*\n' +
+    '• `&np status [@user]` — Apna ya kisi user ka active status/time dekho'
   );
 }
 
@@ -383,7 +383,7 @@ module.exports = {
   },
 
   name: 'noprefix',
-  aliases: ['npx', 'npaccess'],
+  aliases: ['np', 'npx', 'npaccess'],
   async run(message, args, client) {
     const parsed = parsePrefixArgs(message, args);
     const out = await executeNoPrefixAction({

@@ -212,7 +212,7 @@ const KIKI = {
   // Default allowed public commands for standard servers
   DEFAULT_PUBLIC_COMMANDS: [
     'play', 'song', 'music', 'bajao', 'skip', 'next', 'stop', 'leave', 'dc', 'disconnect',
-    'pause', 'resume', 'queue', 'q', 'playlist', 'volume', 'vol', 'nowplaying', 'np', 'loop', 'repeat',
+    'pause', 'resume', 'queue', 'q', 'playlist', 'volume', 'vol', 'nowplaying', 'currentsong', 'songinfo', 'loop', 'repeat',
     'rank', 'level', 'vcrank', 'vclevel', 'xp',
     'leaderboard', 'top', 'vctop', 'lb',
     'chatrank', 'chatlevel', 'crank', 'clevel', 'cxp',
@@ -238,7 +238,7 @@ const KIKI = {
       'cmdpanel', 'commandpanel', 'chatlevelpanel', 'autorolepanel', 'autorole', 'setautorole', 'addxp', 'givexp', 'setxp', 'vctest',
       'deafafkpanel', 'deafafk', 'vcafk', 'afkmover', 'deafmover', 'deafpanel', 'vcafkpanel', 'backup', 'ticketsetup',
       'savedcommands', 'savedcmds', 'autocmds', 'autoexec', 'savecmd', 'unsavecmd',
-      'noprefix', 'npx', 'npaccess',
+      'noprefix', 'np', 'npx', 'npaccess',
       'devaccess', 'devportal', 'devinvite', 'devrevoke'
     ];
     if (blockedCommands.includes(cleanCmd)) return false;

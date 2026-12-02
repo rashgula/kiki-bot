@@ -17,7 +17,7 @@ module.exports = {
   },
 
   name: 'nowplaying',
-  aliases: ['np', 'currentsong'],
+  aliases: ['currentsong', 'songinfo'],
   async run(message) {
     const q = MusicEngine.getQueue(message.guild.id);
     if (!q || !q.current) return message.reply({ embeds: [KikiEmbed.warn('Nothing Playing', 'Abhi koi song play nahi ho raha!')] });
