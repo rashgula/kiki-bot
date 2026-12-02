@@ -2,6 +2,7 @@
 const { ActivityType, REST, Routes, PermissionsBitField } = require('discord.js');
 const chalk = require('chalk');
 const KIKI = require('../utils/kiki.js');
+const DashboardApi = require('../utils/dashboardApi.js');
 const config = require('../config.js');
 
 module.exports = {
@@ -11,27 +12,19 @@ module.exports = {
     // Set KIKI presence
     client.user.setPresence({
       activities: [{
-        name: `🔮 &help | &invite | ${client.totalCommands || '1,114+'} cmds | KIKI v${config.BOT_VERSION}`,
+        name: `🔮 &help | &dashboard | ${client.totalCommands || '1,143+'} cmds | KIKI v${config.BOT_VERSION}`,
         type: ActivityType.Watching,
       }],
       status: 'dnd',
     });
 
-    // ── Configure Application Install Settings (Native Profile "Add App" Button) ──
+    // ── Configure Application Install Settings & Bio (Dashboard Link) ──
     try {
-      if (client.application) {
-        await client.application.fetch().catch(() => {});
-        const inviteUrl = KIKI.getBotInviteUrl(client.user.id);
-        await client.application.edit({
-          customInstallURL: inviteUrl,
-          installParams: {
-            scopes: ['bot', 'applications.commands'],
-            permissions: new PermissionsBitField(['Administrator'])
-          },
-          description: `🔮 KIKI — Gothic Purple Discord Bot | 1,114+ Commands\n🛡️ Master Anti-Nuke • 👑 Leveling System • 🔊 Voice Master\nClick the blue 'Add App' button above or type &invite to add KIKI to your server!`
-        }).catch(err => {
-          console.log(chalk.gray(`  ℹ️ [APPLICATION PROFILE] Install settings note: ${err.message}`));
-        });
+      const bioRes = await DashboardApi.syncBotProfileBio(client);
+      if (bioRes?.updated) {
+        console.log(chalk.cyan(`  🌐 [APPLICATION BIO] Synced Dashboard link (${bioRes.dashboardUrl || 'fallback &dashboard'})`));
+      } else if (bioRes?.error) {
+        console.log(chalk.gray(`  ℹ️ [APPLICATION PROFILE] Install settings note: ${bioRes.error}`));
       }
     } catch (e) {
       console.log(chalk.gray(`  ℹ️ [APPLICATION PROFILE] ${e.message}`));

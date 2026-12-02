@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KIKI | Privacy Policy &amp; Terms of Service</title>
+  <link rel="icon" href="/favicon.png" type="image/png" />
+  <link rel="stylesheet" href="/styles/kiki.css" />
+  <style>
+    .wg-legal { padding: clamp(7rem, 15vh, 9.5rem) clamp(1.2rem, 5vw, 2.5rem) 4rem; }
+    .wg-legal-wrap { max-width: 780px; margin: 0 auto; }
+    .wg-legal-title { letter-spacing: -.04em; color: var(--ink); margin: 1rem 0 .5rem; font-size: clamp(2.4rem, 6vw, 3.8rem); font-weight: 700; line-height: 1.02; }
+    .wg-legal section { margin-top: 2.2rem; padding-top: 2rem; border-top: 1px solid var(--line-soft); }
+    .wg-legal h2 { font-size: 1.45rem; margin: 0 0 .8rem; letter-spacing: -.02em; }
+    .wg-legal p, .wg-legal li { color: var(--ink-2); font-size: 1rem; line-height: 1.7; }
+    .wg-legal ul { padding-left: 1.2rem; }
+  </style>
+</head>
+<body>
+  <div class="wg-landing">
+    <div class="wg-bg"></div>
+    <div class="wg-grain"></div>
+
+    <header class="wg-nav" data-scrolled="true">
+      <a class="wg-brand" href="/#overview">
+        <img class="wg-brand-ava" src="/assets/kiki-avatar.png" alt="KIKI Logo" />
+        <span>KIKI</span>
+        <span class="wg-brand-dot"></span>
+      </a>
+      <nav class="wg-nav-links">
+        <a class="wg-nav-link" href="/#overview">Overview</a>
+        <a class="wg-nav-link" href="/#features">Features</a>
+        <a class="wg-nav-link" href="/commands">Commands</a>
+        <a class="wg-nav-link" href="/#faq">FAQ</a>
+        <a class="wg-nav-link" href="/dashboard">Dashboard</a>
+        <a class="wg-nav-link" href="/privacy">Privacy</a>
+        <a class="wg-nav-link" href="/terms">Terms</a>
+      </nav>
+      <div class="wg-nav-cta">
+        <a class="wg-btn wg-btn-primary wg-btn-sm" href="/dashboard">Open Dashboard →</a>
+      </div>
+    </header>
+
+    <main class="wg-legal">
+      <div class="wg-legal-wrap">
+        <p class="v2-kicker"><span>Legal</span> KIKI Bot</p>
+        <h1 class="wg-legal-title" id="legalHeading">Privacy &amp; Terms</h1>
+        <p style="color:var(--ink-3);">Updated 2026 • KIKI Discord Bot &amp; Web Dashboard</p>
+
+        <section id="privacy">
+          <h2>Privacy Policy</h2>
+          <p>KIKI stores only the server configuration data required for features enabled by your server administrators, including:</p>
+          <ul>
+            <li>Guild IDs, configured log/welcome/voice channel IDs, and custom prefixes.</li>
+            <li>Anti-Nuke whitelist user IDs, AFK bypass user/role IDs, and leveling XP counters.</li>
+            <li>Dashboard session cookies strictly used to verify Server Owner or Administrator identity via Discord DM OTP.</li>
+          </ul>
+          <p>KIKI never sells user data, never logs private DMs, and only persists configuration backups via CloudSync for uptime reliability.</p>
+        </section>
+
+        <section id="terms">
+          <h2>Terms of Service</h2>
+          <ul>
+            <li>By inviting KIKI to your Discord server or using the KIKI Dashboard, you agree to follow Discord’s Terms of Service and Community Guidelines.</li>
+            <li>Anti-Nuke and destructive moderation commands must only be used by authorized server owners and staff.</li>
+            <li>KIKI is provided free of charge on an as-is basis with continuous 24/7 availability effort.</li>
+          </ul>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script>
+    if (location.pathname === '/terms') {
+      document.getElementById('legalHeading').textContent = 'Terms of Service';
+    } else if (location.pathname === '/privacy') {
+      document.getElementById('legalHeading').textContent = 'Privacy Policy';
+    }
+  </script>
+</body>
+</html>

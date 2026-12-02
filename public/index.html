@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KIKI | All-in-One Discord Bot &amp; Free Dashboard</title>
+  <meta name="description" content="KIKI is an all-in-one Discord bot with 1,143+ commands across 10 categories: Master Anti-Nuke security, AutoMod, Moderation, Voice Master, Deaf AFK Mover, Leveling, Economy, Games and Web Dashboard." />
+  <link rel="icon" href="/favicon.png" type="image/png" />
+  <link rel="stylesheet" href="/styles/kiki.css" />
+</head>
+<body>
+  <div class="wg-landing wg2" id="pageRoot" data-nav="light">
+    <div class="wg-bg"></div>
+    <div class="wg-grain"></div>
+    <div class="v2-night" id="nightBackdrop"></div>
+
+    <!-- Splash Loader -->
+    <div class="v2-loader" id="splashLoader">
+      <div class="v2-loader-sun"></div>
+      <div class="v2-loader-inner">
+        <div class="v2-loader-hop">
+          <img src="/assets/kiki-avatar.png" alt="KIKI" />
+        </div>
+        <p class="v2-loader-word">KIKI</p>
+        <div class="v2-loader-track"><div class="v2-loader-fill" id="loaderFill"></div></div>
+        <div class="v2-loader-meta">
+          <span>Preparing experience</span>
+          <b id="loaderPct">0%</b>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fixed Glass Header -->
+    <header class="wg-nav" id="mainNav">
+      <a class="wg-brand" href="/#overview">
+        <img class="wg-brand-ava" src="/assets/kiki-avatar.png" alt="KIKI Logo" />
+        <span>KIKI</span>
+        <span class="wg-brand-dot"></span>
+      </a>
+
+      <nav class="wg-nav-links" aria-label="Main navigation">
+        <a class="wg-nav-link" href="/#overview">Overview</a>
+        <a class="wg-nav-link" href="/#features">Features</a>
+        <a class="wg-nav-link" href="/commands">Commands</a>
+        <a class="wg-nav-link" href="/#faq">FAQ</a>
+        <a class="wg-nav-link" href="/dashboard">Dashboard</a>
+        <a class="wg-nav-link" href="/privacy">Privacy</a>
+        <a class="wg-nav-link" href="/terms">Terms</a>
+      </nav>
+
+      <div class="wg-nav-cta">
+        <a class="wg-btn wg-btn-primary wg-btn-sm" id="navInviteBtn" href="https://discord.com/oauth2/authorize?client_id=1571080458404503684&permissions=8&integration_type=0&scope=bot+applications.commands" target="_blank" rel="noopener">
+          Add to Discord <span class="wg-arrow">→</span>
+        </a>
+        <button class="wg-burger" id="burgerBtn" aria-label="Toggle Menu">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+
+      <div class="wg-mobile-menu" id="mobileMenu">
+        <a class="wg-mobile-link" href="/#overview">Overview</a>
+        <a class="wg-mobile-link" href="/#features">Features</a>
+        <a class="wg-mobile-link" href="/commands">Commands</a>
+        <a class="wg-mobile-link" href="/#faq">FAQ</a>
+        <a class="wg-mobile-link" href="/dashboard">Dashboard</a>
+        <a class="wg-mobile-link" href="/privacy">Privacy</a>
+        <a class="wg-mobile-link" href="/terms">Terms</a>
+      </div>
+    </header>
+
+    <main>
+      <!-- 1. Hero Section -->
+      <section class="wg-hero" id="overview">
+        <div class="wg-hero-inner">
+          <span class="wg-eyebrow">All-in-One Discord Utility Engine</span>
+          <h1 class="wg-hero-h1">
+            KIKI: the <span class="w2-em">all-in-one</span> Discord bot &amp; dashboard
+          </h1>
+          <p class="wg-hero-sub">
+            The complete Discord bot and free visual dashboard with <b>Master Anti-Nuke</b>, <b>Voice Master</b>, <b>Deaf AFK Mover</b>, moderation, 5-channel logging, leveling, economy, games and welcome tools in one place.
+          </p>
+
+          <div class="wg-actions">
+            <a class="wg-btn wg-btn-primary wg-btn-lg" id="heroInviteBtn" href="https://discord.com/oauth2/authorize?client_id=1571080458404503684&permissions=8&integration_type=0&scope=bot+applications.commands" target="_blank" rel="noopener">
+              Add to Discord <span class="wg-arrow">→</span>
+            </a>
+            <a class="wg-btn wg-btn-ghost wg-btn-lg" href="/dashboard">
+              Open Dashboard
+            </a>
+            <a class="wg-btn wg-btn-ghost wg-btn-lg" href="/commands">
+              Explore <span id="heroCmdBadge">1,143+</span> Commands
+            </a>
+          </div>
+
+          <div class="wg-trust">
+            <span><strong id="trustCmds">1,143+</strong> commands</span>
+            <span><strong id="trustCats">10</strong> categories</span>
+            <span>Default prefix <strong id="trustPrefix">&amp;</strong></span>
+            <span>Auto-healing · <strong>24/7</strong></span>
+          </div>
+
+          <!-- Interactive Stage Preview Card -->
+          <div class="kiki-hero-card">
+            <div class="kiki-hero-left">
+              <div class="kiki-hero-tabs" id="heroTabs">
+                <button class="kiki-hero-tab is-active" data-beat="0">🛡️ Anti-Nuke</button>
+                <button class="kiki-hero-tab" data-beat="1">🔊 Voice Master</button>
+                <button class="kiki-hero-tab" data-beat="2">🔨 Moderation</button>
+                <button class="kiki-hero-tab" data-beat="3">👑 Leveling</button>
+                <button class="kiki-hero-tab" data-beat="4">🪙 Economy &amp; Games</button>
+              </div>
+              <div class="kiki-hero-beat">
+                <h2 id="beatTitle">Protection that never sleeps.</h2>
+                <p id="beatDesc">16+ anti-nuke watchers, whitelisting and strict ownership guards react the instant a critical action fires.</p>
+              </div>
+              <div class="kiki-chip-mono" id="beatCmd">›_ &amp;master-antinuke</div>
+            </div>
+            <div class="kiki-hero-right">
+              <img class="kiki-hero-banner-bg" src="/assets/kiki-banner.png" alt="KIKI Banner" />
+              <div class="kiki-avatar-spotlight">
+                <img src="/assets/kiki-avatar.png" alt="KIKI Bot Avatar" />
+              </div>
+              <div class="kiki-live-pill">
+                <span class="v2-dot"></span>
+                <span id="liveBotPill">KIKI Online · 24/7 Active</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Numbers Section -->
+      <section class="v2-sec" id="numbers">
+        <div class="v2-wrap">
+          <div class="v2-head-split">
+            <div>
+              <p class="v2-kicker"><span>By the numbers</span> Real telemetry</p>
+              <h2 class="w2-title">A whole server team, in <span class="w2-em">one bot</span>.</h2>
+            </div>
+            <p class="v2-lead">
+              Every figure below is scanned live from KIKI’s active command registry and Discord gateway — zero vanity counters, zero paywalled modules.
+            </p>
+          </div>
+
+          <ul class="v2-stats">
+            <li class="v2-stat">
+              <div class="v2-tile tone-blush">⚡</div>
+              <div class="v2-stat-num" id="statCommands">1,143+</div>
+              <div class="v2-stat-label">Commands loaded</div>
+            </li>
+            <li class="v2-stat">
+              <div class="v2-tile tone-butter">🛡️</div>
+              <div class="v2-stat-num">16+</div>
+              <div class="v2-stat-label">Anti-Nuke Shields</div>
+            </li>
+            <li class="v2-stat">
+              <div class="v2-tile tone-mint">🌐</div>
+              <div class="v2-stat-num" id="statGuilds">—</div>
+              <div class="v2-stat-label">Active Servers</div>
+            </li>
+            <li class="v2-stat">
+              <div class="v2-tile tone-lilac">📦</div>
+              <div class="v2-stat-num" id="statCategories">10</div>
+              <div class="v2-stat-label">Feature categories</div>
+            </li>
+          </ul>
+
+          <div class="v2-status">
+            <span><i class="v2-dot"></i> Online 24/7 · Ping <b id="statPing">~ms</b></span>
+            <span>Default prefix <code>&amp;</code> &amp; <code>/</code> Slash</span>
+            <span>Free · All modules unlocked</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Bento Grid Features -->
+      <section class="v2-sec" id="features">
+        <div class="v2-wrap">
+          <div class="v2-head-center">
+            <p class="v2-kicker"><span>One bot · every system</span></p>
+            <h2 class="w2-title">Everything your server needs, <span class="w2-em">nothing it doesn’t</span>.</h2>
+            <p class="v2-lead">
+              1,143+ commands across 10 complete categories — security, Voice Master, moderation, leveling, economy and full logging, all configurable from the web dashboard.
+            </p>
+          </div>
+
+          <div class="v2-bento">
+            <!-- Hero Card -->
+            <div class="v2-card v2-card-hero tone-blush has-pop">
+              <div class="v2-card-face">
+                <div class="v2-card-body">
+                  <div class="v2-tile tone-blush">🛡️</div>
+                  <h3>Master Anti-Nuke Security</h3>
+                  <p>16+ real-time watchers, strict Server/Bot Owner isolation, auto-channel/role recovery and instant rogue executor bans.</p>
+                  <span class="v2-chip">&amp;master-antinuke</span>
+                </div>
+                <div class="v2-pop">
+                  <img src="/assets/kiki-avatar.png" alt="KIKI Security" />
+                </div>
+              </div>
+            </div>
+
+            <div class="v2-card tone-butter">
+              <div class="v2-card-face">
+                <div class="v2-card-body">
+                  <div class="v2-tile tone-butter">🔊</div>
+                  <h3>Voice Master Rooms</h3>
+                  <p>Join-to-Create temporary voice channels with Lock, Unlock, Hide, Permit, Kick, Limit, Claim and Auto-Delete when empty.</p>
+                  <span class="v2-chip">&amp;voicemaster setup</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="v2-card tone-mint">
+              <div class="v2-card-face">
+                <div class="v2-card-body">
+                  <div class="v2-tile tone-mint">💤</div>
+                  <h3>Deaf AFK Mover</h3>
+                  <p>Automatically moves deafened members to your AFK channel after a custom timeout with Member &amp; Role bypass panels.</p>
+                  <span class="v2-chip">&amp;deafafkpanel</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="v2-card tone-lilac">
+              <div class="v2-card-face">
+                <div class="v2-card-body">
+                  <div class="v2-tile tone-lilac">🔨</div>
+                  <h3>Moderation Suite</h3>
+                  <p>239+ staff actions including ban, kick, mute, warn, purge, slowmode, lock, quarantine and snipe.</p>
+                  <span class="v2-chip">&amp;ban / &amp;purge</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="v2-card tone-latte">
+              <div class="v2-card-face">
+                <div class="v2-card-body">
+                  <div class="v2-tile tone-latte">📜</div>
+                  <h3>5-Channel Audit Logs</h3>
+                  <p>1-click setup creates Voice, Chat, Welcome, Leave and Security log channels with full edit/delete tracking.</p>
+                  <span class="v2-chip">&amp;setuplogs</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="v2-card tone-blush">
+              <div class="v2-card-face">
+                <div class="v2-card-body">
+                  <div class="v2-tile tone-blush">👑</div>
+                  <h3>Voice &amp; Chat Leveling</h3>
+                  <p>10 auto-created Level Roles (5 to 50), live Voice XP ticker, Chat XP panels and rich server leaderboards.</p>
+                  <span class="v2-chip">&amp;setuplevelroles</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="v2-card v2-card-sm tone-butter">
+              <div class="v2-card-face">
+                <div class="v2-card-body">
+                  <div class="v2-tile tone-butter">🪙</div>
+                  <h3>Economy &amp; RPG</h3>
+                  <p>Wallets, bank, daily rewards, shop, inventory, heist and trading.</p>
+                  <span class="v2-chip">&amp;balance</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="v2-card v2-card-sm tone-mint">
+              <div class="v2-card-face">
+                <div class="v2-card-body">
+                  <div class="v2-tile tone-mint">🎮</div>
+                  <h3>20+ Mini-Games</h3>
+                  <p>Blackjack, Minesweeper, Connect4, Hangman, Trivia, Roulette &amp; Duels.</p>
+                  <span class="v2-chip">&amp;blackjack</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="v2-card v2-card-sm tone-lilac">
+              <div class="v2-card-face">
+                <div class="v2-card-body">
+                  <div class="v2-tile tone-lilac">👋</div>
+                  <h3>Welcome &amp; AutoRole</h3>
+                  <p>Custom join cards, leave alerts, invite tracking &amp; auto-roles.</p>
+                  <span class="v2-chip">&amp;autorolepanel</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="v2-card v2-card-sm tone-latte">
+              <div class="v2-card-face">
+                <div class="v2-card-body">
+                  <div class="v2-tile tone-latte">🔐</div>
+                  <h3>Whitelist &amp; Access</h3>
+                  <p>Lock bot commands to trusted members with custom public command panels.</p>
+                  <span class="v2-chip">&amp;cmdpanel</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Commands Marquee -->
+      <section class="v2-sec" id="commands-preview">
+        <div class="v2-wrap">
+          <div class="v2-head-split">
+            <div>
+              <p class="v2-kicker"><span>On repeat</span></p>
+              <h2 class="w2-title">Commands you’ll <span class="w2-em">actually use</span>.</h2>
+            </div>
+            <div>
+              <p class="v2-lead">
+                Short, memorable and all behind the <code class="inline">&amp;</code> prefix — or configure everything visually from the KIKI Dashboard instead.
+              </p>
+              <a class="v2-text-link" href="/commands" style="display:inline-flex;align-items:center;gap:.4rem;margin-top:1rem;color:var(--coral-ink);font-weight:700;">
+                Browse all 1,143+ commands →
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div class="v2-rows">
+          <div class="v2-row">
+            <ul class="v2-track v2-track-left" id="marqueeRow1"></ul>
+          </div>
+          <div class="v2-row">
+            <ul class="v2-track v2-track-right" id="marqueeRow2"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dusk Sun & Hills Divider -->
+      <div class="v2-dusk" id="duskBridge">
+        <div class="v2-dusk-sun"></div>
+        <svg class="v2-dusk-hills" viewBox="0 0 1440 200" preserveAspectRatio="none">
+          <path d="M0,120 C240,40 480,180 720,100 C960,20 1200,150 1440,80 L1440,200 L0,200 Z" fill="#151210" opacity="0.65"></path>
+          <path d="M0,150 C320,80 640,190 980,120 C1180,75 1320,130 1440,110 L1440,200 L0,200 Z" fill="#0c0a09"></path>
+        </svg>
+      </div>
+
+      <!-- 5. Dark Mode: Layered Security -->
+      <section class="v2-sec" id="security" data-tone="ink">
+        <div class="v2-wrap">
+          <div class="v2-security-grid">
+            <div class="v2-security-copy">
+              <p class="v2-kicker"><span>Security</span> 5-Layer Defense</p>
+              <h2 class="w2-title">Protection, baked in <span class="w2-em">layers</span>.</h2>
+              <p class="v2-lead">
+                Every Discord gateway event passes through KIKI’s real-time inspection pipeline, and every blocked action lands in your dedicated security log.
+              </p>
+
+              <ul class="v2-layers" id="securityLayers">
+                <li class="is-active" data-layer="0" style="--accent:#ff8f6f">
+                  <div class="v2-layer-ico">🚪</div>
+                  <div>
+                    <h3>Strict Ownership <small>The door</small></h3>
+                    <p>Only Server Owner and Bot Owner can arm or disarm Anti-Nuke modules.</p>
+                  </div>
+                </li>
+                <li data-layer="1" style="--accent:#f9c86a">
+                  <div class="v2-layer-ico">🔗</div>
+                  <div>
+                    <h3>AutoMod Filter <small>The filter</small></h3>
+                    <p>External invites, suspicious links, mass mentions and spam blocked automatically.</p>
+                  </div>
+                </li>
+                <li data-layer="2" style="--accent:#a6dba0">
+                  <div class="v2-layer-ico">👁️</div>
+                  <div>
+                    <h3>Channel &amp; Role Recovery <small>The watch</small></h3>
+                    <p>Deleted channels and roles are recreated with their original permissions automatically.</p>
+                  </div>
+                </li>
+                <li data-layer="3" style="--accent:#bba6ef">
+                  <div class="v2-layer-ico">🛡️</div>
+                  <div>
+                    <h3>Master Anti-Nuke <small>The core</small></h3>
+                    <p>Unauthorized bots, mass bans, webhooks and server edits trigger instant bans.</p>
+                  </div>
+                </li>
+                <li data-layer="4" style="--accent:#93c6f2">
+                  <div class="v2-layer-ico">📜</div>
+                  <div>
+                    <h3>5-Channel Logging <small>The foundation</small></h3>
+                    <p>Every security, voice, chat, welcome and leave event stays on permanent record.</p>
+                  </div>
+                </li>
+              </ul>
+            </div>
+
+            <div class="v2-flow-card">
+              <p class="v2-kicker" style="margin-bottom:1.2rem;"><span>Live Signal Pipeline</span></p>
+              <div class="v2-flow-nodes" id="flowNodes">
+                <div class="v2-flow-node is-active" data-layer="0" style="--accent:#ff8f6f">
+                  <div>
+                    <strong>1. Owner &amp; Whitelist Gate</strong>
+                    <small>KIKI.isServerOrBotOwner • Trust Check</small>
+                  </div>
+                  <span class="v2-flow-badge">VERIFIED</span>
+                </div>
+                <div class="v2-flow-node" data-layer="1" style="--accent:#f9c86a">
+                  <div>
+                    <strong>2. AutoMod &amp; Invite Guard</strong>
+                    <small>anti_invite • anti_link • anti_mass_mention</small>
+                  </div>
+                  <span class="v2-flow-badge">FILTERING</span>
+                </div>
+                <div class="v2-flow-node" data-layer="2" style="--accent:#a6dba0">
+                  <div>
+                    <strong>3. Snapshot Auto-Restore</strong>
+                    <small>channelDelete • roleDelete • Backup Rebuild</small>
+                  </div>
+                  <span class="v2-flow-badge">GUARDED</span>
+                </div>
+                <div class="v2-flow-node" data-layer="3" style="--accent:#bba6ef">
+                  <div>
+                    <strong>4. Master Anti-Nuke Punisher</strong>
+                    <small>16+ Real-Time Shields • Instant Executor Ban</small>
+                  </div>
+                  <span class="v2-flow-badge">ARMED</span>
+                </div>
+                <div class="v2-flow-node" data-layer="4" style="--accent:#93c6f2">
+                  <div>
+                    <strong>5. Audit &amp; Cloud Sync</strong>
+                    <small>#security-logs • #voice-logs • #chat-logs</small>
+                  </div>
+                  <span class="v2-flow-badge">RECORDED</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Watch It Work Demos (Dark Mode) -->
+      <section class="v2-sec" id="demos" data-tone="ink">
+        <div class="v2-wrap">
+          <div class="v2-head-center">
+            <p class="v2-kicker"><span>Watch it work</span></p>
+            <h2 class="w2-title">Quietly doing the <span class="w2-em">busy work</span>.</h2>
+            <p class="v2-lead">
+              A few of the automated systems KIKI runs in the background while your community hangs out in voice and chat.
+            </p>
+          </div>
+
+          <div class="v2-demo-grid">
+            <!-- Demo 1: AutoMod / Anti-Invite -->
+            <article class="v2-demo v2-demo-wide">
+              <header>
+                <div class="v2-tile tone-blush">🛡️</div>
+                <div>
+                  <h3>Anti-Invite &amp; AutoMod</h3>
+                  <p>Unauthorized invite links, mass mentions and spam raids are intercepted in milliseconds.</p>
+                </div>
+              </header>
+              <div class="dm-stage">
+                <p class="am-head"># general</p>
+                <div class="am-msg">
+                  <img class="dm-pfp" src="/assets/kiki-avatar.png" alt="User" />
+                  <div><b>billu</b><p class="am-text">vc aa jao sab voice master ready hai!</p></div>
+                </div>
+                <div class="am-msg am-spam">
+                  <div style="display:flex;gap:.7rem;align-items:center;">
+                    <img class="dm-pfp" src="/assets/kiki-avatar.png" alt="Spammer" />
+                    <div><b>raider_bot</b><p class="am-text" style="text-decoration:line-through;opacity:.6;">free nitro join → discord.gg/scam</p></div>
+                  </div>
+                  <span class="am-badge">Blocked</span>
+                </div>
+                <div class="am-foot">
+                  <span class="am-sys">⚡ KIKI deleted unauthorized invite · #security-logs</span>
+                  <span class="am-chip">Timeout · 1h</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Demo 2: Voice Master -->
+            <article class="v2-demo">
+              <header>
+                <div class="v2-tile tone-butter">🔊</div>
+                <div>
+                  <h3>Voice Master Rooms</h3>
+                  <p>Join-to-Create spawns personal VCs with Lock, Hide, Limit, Permit &amp; Auto-Delete.</p>
+                </div>
+              </header>
+              <div class="dm-stage">
+                <div class="tk">
+                  <ul class="tk-side">
+                    <li><span>#</span> voice-control</li>
+                    <li><span>🔊</span> Join to Create</li>
+                    <li class="tk-new"><span>🔊</span> Billu's Lounge</li>
+                    <li><span>#</span> vm-logs</li>
+                  </ul>
+                  <div class="tk-main">
+                    <b style="color:var(--cream);font-size:.9rem;">Voice Master Panel</b>
+                    <div class="tk-bot">
+                      <img class="dm-pfp" src="/assets/kiki-avatar.png" alt="KIKI" />
+                      <div>
+                        <p class="tk-bot-name">KIKI <span>APP</span></p>
+                        <p style="font-size:.76rem;color:var(--cream-2);margin:.2rem 0 0;">Channel locked &amp; role bypass blocked 🔒</p>
+                        <div class="tk-bot-btns">
+                          <span>🔒 Lock</span><span>🔓 Unlock</span><span>👻 Hide</span><span class="is-close">🗑️ Delete</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </article>
+
+            <!-- Demo 3: Leveling -->
+            <article class="v2-demo">
+              <header>
+                <div class="v2-tile tone-mint">👑</div>
+                <div>
+                  <h3>Voice &amp; Chat Leveling</h3>
+                  <p>10 auto-created Level Roles (5 to 50), rank progress and instant leaderboards.</p>
+                </div>
+              </header>
+              <div class="dm-stage">
+                <div class="lv-card">
+                  <img class="dm-pfp" style="width:46px;height:46px;border:2px solid var(--rose-2);" src="/assets/kiki-avatar.png" alt="Rank" />
+                  <div style="flex:1;">
+                    <div style="display:flex;justify-content:space-between;font-size:.86rem;"><b style="color:var(--cream);">KIKI Legend</b><span style="color:var(--rose-2);font-family:var(--mono);font-weight:700;">#1 · Lvl 50</span></div>
+                    <div class="lv-bar"><div class="lv-fill"></div></div>
+                    <small style="font-family:var(--mono);font-size:.72rem;color:var(--cream-3);">27,554 XP · Role 👑・Level 50 granted</small>
+                  </div>
+                </div>
+                <ul class="lv-board">
+                  <li class="lv-row"><b>1.</b> KIKI Owner <span>27,554 XP</span></li>
+                  <li class="lv-row"><b>2.</b> Moderator <span>19,489 XP</span></li>
+                  <li class="lv-row"><b>3.</b> Member <span>12,518 XP</span></li>
+                </ul>
+              </div>
+            </article>
+
+            <!-- Demo 4: Deaf AFK Mover & Welcome -->
+            <article class="v2-demo v2-demo-wide">
+              <header>
+                <div class="v2-tile tone-lilac">💤</div>
+                <div>
+                  <h3>Deaf AFK Mover &amp; Welcome Automation</h3>
+                  <p>Moves deafened VC users after timeout (with Member &amp; Role bypass) and greets new joins with AutoRole.</p>
+                </div>
+              </header>
+              <div class="dm-stage" style="display:grid;grid-template-columns:1fr 1fr;gap:.8rem;">
+                <div style="background:#f6ede308;border-radius:12px;padding:.85rem;border:1px solid var(--n-line);">
+                  <b style="color:var(--cream);font-size:.86rem;">💤 Deaf AFK Mover</b>
+                  <p style="font-size:.78rem;color:var(--cream-2);margin:.4rem 0;">Moved @member after 10m deafened → <b>#AFK-VC</b></p>
+                  <span class="am-chip" style="border-color:#8fbf8866;color:#b7c9a6;">Bypass Role Active</span>
+                </div>
+                <div style="background:#f6ede308;border-radius:12px;padding:.85rem;border:1px solid var(--n-line);">
+                  <b style="color:var(--cream);font-size:.86rem;">👋 #welcome</b>
+                  <p style="font-size:.78rem;color:var(--cream-2);margin:.4rem 0;">Welcome to the server! AutoRole <b>@Member</b> assigned.</p>
+                  <span class="am-chip">Auto-Synced</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. Terminal Section (Dark Mode) -->
+      <section class="v2-sec" id="terminal" data-tone="ink">
+        <div class="v2-wrap">
+          <div class="v2-terminal-grid">
+            <div>
+              <p class="v2-kicker"><span>Fast CLI workflow</span></p>
+              <h2 class="w2-title">Type less.<br /><span class="w2-em">Do more.</span></h2>
+              <p class="v2-lead">
+                Every module responds to fast <code class="inline">&amp;</code> prefix commands — concise enough to run in seconds, powerful enough to configure an entire server from one channel.
+              </p>
+              <dl class="v2-term-stats">
+                <div><dt>Commands</dt><dd id="termCmds">1,143+</dd></div>
+                <div><dt>Default prefix</dt><dd>&amp;</dd></div>
+                <div><dt>Categories</dt><dd>10</dd></div>
+              </dl>
+            </div>
+
+            <div class="v2-term">
+              <div class="v2-term-bar">
+                <i></i><i></i><i></i>
+                <span>#staff-commands | KIKI Engine v2.2</span>
+              </div>
+              <div class="v2-term-body" id="termBody">
+                <div><span class="t-amp">&amp;</span>master-antinuke</div>
+                <div class="t-out">✓ 16+ Anti-Nuke shields armed · Strict Owner guard ON</div>
+                <div><span class="t-amp">&amp;</span>voicemaster setup</div>
+                <div class="t-out">✓ Created 🔊〢Voice Master, Join-to-Create &amp; Control Panel</div>
+                <div><span class="t-amp">&amp;</span>setuplogs</div>
+                <div class="t-out">✓ Bound Voice, Chat, Welcome, Leave &amp; Security logs</div>
+                <div><span class="t-amp">&amp;</span>setuplevelroles</div>
+                <div class="t-out">✓ Auto-created &amp; bound Level 5 → Level 50 roles</div>
+                <div><span class="t-amp">&amp;</span>deafafkpanel</div>
+                <div class="t-out">✓ Deaf AFK Mover &amp; Bypass Panel deployed</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. Dashboard Preview (Light Paper Return) -->
+      <section class="v2-sec" id="dashboard-preview">
+        <div class="v2-wrap">
+          <div class="v2-head-center">
+            <p class="v2-kicker"><span>KIKI Dashboard</span></p>
+            <h2 class="w2-title">Rather click? <span class="w2-em">Use the dashboard.</span></h2>
+            <p class="v2-lead">
+              The official KIKI Dashboard gives server owners and admins a visual workspace to configure Anti-Nuke shields, Voice Master, Deaf AFK Mover, Leveling, Welcome and Logging — no commands required.
+            </p>
+            <div class="wg-actions" style="margin-top:1.5rem;">
+              <a class="wg-btn wg-btn-primary wg-btn-lg" href="/dashboard">
+                Explore the KIKI Dashboard <span class="wg-arrow">→</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="v2-dash-stage">
+            <div class="v2-dash-chip c1">🛡️ Master Anti-Nuke <b>Enabled</b></div>
+            <div class="v2-dash-chip c2">🔊 Voice Master <b>Auto-Clean Ready</b></div>
+            <div class="v2-dash-chip c3">💤 Deaf AFK Mover <b>Bypass Active</b></div>
+
+            <div class="v2-dash-frame">
+              <div class="v2-dash-mock">
+                <div class="v2-dash-sidebar">
+                  <div style="display:flex;align-items:center;gap:.55rem;padding:.4rem .5rem .8rem;border-bottom:1px solid var(--line);margin-bottom:.3rem;">
+                    <img src="/assets/kiki-avatar.png" style="width:26px;height:26px;border-radius:50%;object-fit:cover;" alt="KIKI" />
+                    <b style="font-size:.9rem;">KIKI Dashboard</b>
+                  </div>
+                  <div class="v2-dash-navitem is-active">📊 Server Overview</div>
+                  <div class="v2-dash-navitem">🛡️ Anti-Nuke (16+)</div>
+                  <div class="v2-dash-navitem">🔊 Voice Master</div>
+                  <div class="v2-dash-navitem">💤 Deaf AFK Mover</div>
+                  <div class="v2-dash-navitem">👑 Leveling &amp; XP</div>
+                  <div class="v2-dash-navitem">📜 Audit Logs</div>
+                </div>
+                <div style="display:grid;gap:.9rem;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;padding-bottom:.7rem;border-bottom:1px solid var(--line);">
+                    <div><b style="font-size:1.05rem;">Live Server Controls</b><div style="font-size:.8rem;color:var(--ink-3);">Real-time config synced with CloudSync</div></div>
+                    <span class="v2-chip" style="margin:0;background:var(--mint);color:var(--mint-i);">● Connected</span>
+                  </div>
+                  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.75rem;">
+                    <div style="padding:.85rem;border-radius:14px;border:1px solid var(--line);background:var(--p1);">
+                      <small style="color:var(--ink-3);font-family:var(--mono);font-size:.68rem;">ANTI-NUKE</small>
+                      <div style="font-weight:700;font-size:1.05rem;margin-top:.2rem;">16/16 Shields</div>
+                    </div>
+                    <div style="padding:.85rem;border-radius:14px;border:1px solid var(--line);background:var(--p1);">
+                      <small style="color:var(--ink-3);font-family:var(--mono);font-size:.68rem;">VOICE MASTER</small>
+                      <div style="font-weight:700;font-size:1.05rem;margin-top:.2rem;">Auto-Delete ON</div>
+                    </div>
+                    <div style="padding:.85rem;border-radius:14px;border:1px solid var(--line);background:var(--p1);">
+                      <small style="color:var(--ink-3);font-family:var(--mono);font-size:.68rem;">COMMANDS</small>
+                      <div style="font-weight:700;font-size:1.05rem;margin-top:.2rem;">1,143 Active</div>
+                    </div>
+                  </div>
+                  <div style="padding:.95rem;border-radius:14px;border:1px solid var(--line);background:#fff;display:flex;justify-content:space-between;align-items:center;">
+                    <div><b>Configure your live server modules now</b><div style="font-size:.82rem;color:var(--ink-2);">Sign in safely via Discord Bot DM verification code</div></div>
+                    <a class="wg-btn wg-btn-primary wg-btn-sm" href="/dashboard">Launch →</a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 9. Identity & Resources -->
+      <section class="v2-sec" id="identity">
+        <div class="v2-wrap">
+          <div class="v2-named-grid">
+            <div>
+              <p class="v2-kicker"><span>Built with precision</span></p>
+              <h2 class="w2-title">Designed &amp; forged as <span class="w2-em">KIKI</span>.</h2>
+              <p class="v2-lead">
+                From strict single-owner Anti-Nuke protection to automated Voice Master rooms, Cloud State Sync and 1,143+ ready-to-use commands — KIKI replaces half a dozen bots with one cohesive engine.
+              </p>
+              <ul class="v2-anime-links">
+                <li>
+                  <a href="/commands">
+                    <span>Command Directory</span>
+                    <b>Search all 1,143+ KIKI commands</b>
+                    <small>Filter by Admin, Anti-Nuke, Moderation, Security, Leveling, Economy &amp; Games.</small>
+                  </a>
+                </li>
+                <li>
+                  <a href="/dashboard">
+                    <span>Visual Control Panel</span>
+                    <b>Open KIKI Web Dashboard</b>
+                    <small>Manage prefix, anti-nuke, Voice Master, Deaf AFK bypass &amp; welcome settings visually.</small>
+                  </a>
+                </li>
+                <li>
+                  <a href="/dev">
+                    <span>Developer Portal</span>
+                    <b>KIKI AI Maintenance Studio</b>
+                    <small>Protected portal for authorized maintainers to inspect and deploy updates.</small>
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            <div style="display:grid;gap:1rem;">
+              <div style="border-radius:26px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--sh-2);background:#fffdf9;padding:12px;">
+                <img src="/assets/kiki-banner.png" alt="KIKI Banner Artwork" style="width:100%;height:260px;object-fit:cover;border-radius:18px;display:block;" />
+                <div style="display:flex;align-items:center;gap:1rem;padding:1rem .6rem .4rem;">
+                  <img src="/assets/kiki-avatar.png" alt="KIKI Logo" style="width:58px;height:58px;border-radius:50%;object-fit:cover;border:2px solid var(--coral);" />
+                  <div>
+                    <b style="font-size:1.1rem;">KIKI Bot Engine v2.2</b>
+                    <div style="font-size:.86rem;color:var(--ink-2);">Official Artwork • CloudSync Persistent State</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 10. FAQ -->
+      <section class="v2-sec" id="faq">
+        <div class="v2-wrap">
+          <div class="v2-faq-grid">
+            <div class="v2-faq-side">
+              <p class="v2-kicker"><span>FAQ</span></p>
+              <h2 class="w2-title">Questions, <span class="w2-em">answered.</span></h2>
+              <p class="v2-lead">Everything about KIKI Bot, the web dashboard, commands and server security.</p>
+              <div style="margin-top:2rem;display:flex;align-items:center;gap:1rem;">
+                <img src="/assets/kiki-avatar.png" alt="KIKI FAQ" style="width:88px;height:88px;border-radius:50%;object-fit:cover;border:2px solid var(--line);box-shadow:var(--sh-1);" />
+                <span style="font-family:var(--serif);font-style:italic;font-size:1.3rem;padding:.5rem 1rem;border-radius:16px;border:1px solid var(--line);background:#fffdf9;box-shadow:var(--sh-1);">Ask me anything!</span>
+              </div>
+            </div>
+
+            <div class="v2-faq">
+              <details class="v2-faq-item" open>
+                <summary>What is KIKI Bot?</summary>
+                <p>KIKI is an all-in-one Discord bot with 1,143+ commands across 10 categories, combining Master Anti-Nuke security, moderation, Voice Master temporary channels, Deaf AFK Mover, leveling roles, economy, games and full 5-channel logging with a free web dashboard.</p>
+              </details>
+              <details class="v2-faq-item">
+                <summary>How do I open and use the KIKI Dashboard?</summary>
+                <p>Click “Dashboard” in the navbar or open the Dashboard link directly from KIKI’s Discord bio. Pick your server and sign in using a quick 6-digit verification code sent by KIKI directly to your Discord DM.</p>
+              </details>
+              <details class="v2-faq-item">
+                <summary>Is KIKI free to use?</summary>
+                <p>Yes! All core commands, Anti-Nuke fortress shields, Voice Master rooms, Deaf AFK Mover and the web dashboard are completely free.</p>
+              </details>
+              <details class="v2-faq-item">
+                <summary>How does Voice Master work?</summary>
+                <p>Run <code>&amp;voicemaster setup</code> once. Members joining the “Join to Create” VC get a personal voice channel with Lock, Unlock, Hide, Unhide, Limit, Rename, Kick, Permit, Claim and Delete buttons — and channels automatically delete when empty.</p>
+              </details>
+              <details class="v2-faq-item">
+                <summary>How do I protect my server from nukes and raids?</summary>
+                <p>As the Server Owner, run <code>&amp;master-antinuke</code> or toggle shields inside the Dashboard. Only the Server Owner or Bot Owner can turn Anti-Nuke settings on or off.</p>
+              </details>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 11. Final CTA -->
+      <section class="v2-sec" style="padding-top:1rem;">
+        <div class="v2-cta">
+          <div style="display:flex;justify-content:center;">
+            <div style="position:relative;width:230px;height:230px;border-radius:50%;padding:8px;background:#fff;box-shadow:var(--sh-2);">
+              <img src="/assets/kiki-avatar.png" alt="KIKI Ready" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;" />
+            </div>
+          </div>
+          <div>
+            <p class="v2-kicker"><span>Ready in seconds</span></p>
+            <h2 class="w2-title" style="font-size:clamp(2.1rem,4.5vw,3.5rem);">Bring <span class="w2-em">KIKI</span> to your server.</h2>
+            <p class="v2-lead">Invite KIKI in one click or jump straight into the web dashboard to configure your server visually.</p>
+            <div class="wg-actions" style="justify-content:flex-start;margin-top:1.8rem;">
+              <a class="wg-btn wg-btn-primary wg-btn-lg" id="ctaInviteBtn" href="https://discord.com/oauth2/authorize?client_id=1571080458404503684&permissions=8&integration_type=0&scope=bot+applications.commands" target="_blank" rel="noopener">
+                Add to Discord <span class="wg-arrow">→</span>
+              </a>
+              <a class="wg-btn wg-btn-ghost wg-btn-lg" href="/dashboard">Open Dashboard</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Dark Footer -->
+    <footer class="v2-footer">
+      <div class="v2-wrap">
+        <div class="v2-foot-grid">
+          <div class="v2-foot-brand">
+            <a class="wg-brand" href="/#overview" style="color:var(--cream);">
+              <img class="wg-brand-ava" src="/assets/kiki-avatar.png" alt="KIKI" />
+              <span>KIKI</span>
+              <span class="wg-brand-dot"></span>
+            </a>
+            <p style="color:var(--cream-2);margin-top:.9rem;font-size:.9rem;max-width:36ch;">
+              All-in-one Discord bot &amp; dashboard built for fast moderation, Master Anti-Nuke security, Voice Master &amp; community engagement.
+            </p>
+          </div>
+
+          <nav>
+            <h2>Product</h2>
+            <ul>
+              <li><a href="/#overview">Overview</a></li>
+              <li><a href="/#features">Features</a></li>
+              <li><a href="/commands">All Commands</a></li>
+              <li><a href="/dashboard">Dashboard</a></li>
+              <li><a href="/#faq">FAQ</a></li>
+            </ul>
+          </nav>
+
+          <nav>
+            <h2>Resources</h2>
+            <ul>
+              <li><a id="footInviteLink" href="https://discord.com/oauth2/authorize?client_id=1571080458404503684&permissions=8&integration_type=0&scope=bot+applications.commands" target="_blank" rel="noopener">Add to Discord</a></li>
+              <li><a href="/dev">Developer Studio</a></li>
+              <li><a href="/privacy">Privacy Policy</a></li>
+              <li><a href="/terms">Terms of Service</a></li>
+            </ul>
+          </nav>
+
+          <div class="v2-foot-stats">
+            <h2>Live Status</h2>
+            <dl style="margin:0;">
+              <div><dt>Status</dt><dd style="color:var(--sage-light);">● Online 24/7</dd></div>
+              <div><dt>Commands</dt><dd id="footCmds">1,143+</dd></div>
+              <div><dt>Categories</dt><dd>10</dd></div>
+              <div><dt>Default prefix</dt><dd>&amp;</dd></div>
+            </dl>
+          </div>
+        </div>
+
+        <div class="v2-watermark">KIKI</div>
+
+        <div class="v2-foot-bar">
+          <span>© 2026 <b>KIKI Bot</b> · Gothic Utility &amp; Server Dashboard</span>
+          <div style="display:flex;gap:1.2rem;">
+            <a href="/privacy">Privacy</a>
+            <a href="/terms">Terms</a>
+            <a href="/dashboard">Dashboard</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Floating Live Status & Scroll Top -->
+    <a class="v2-support" href="/dashboard">
+      <span class="v2-support-ico">⚡</span>
+      <span class="v2-support-text">
+        KIKI Dashboard
+        <small><i class="v2-dot"></i> Live Bot Control</small>
+      </span>
+    </a>
+    <button class="v2-totop" id="toTopBtn" aria-label="Back to top">↑</button>
+  </div>
+
+  <script>
+    // 1. Splash Loader Sequence
+    (() => {
+      const loader = document.getElementById('splashLoader');
+      const fill = document.getElementById('loaderFill');
+      const pctEl = document.getElementById('loaderPct');
+      let p = 0;
+      const timer = setInterval(() => {
+        p = Math.min(100, p + Math.floor(Math.random() * 19 + 14));
+        fill.style.width = p + '%';
+        pctEl.textContent = p + '%';
+        if (p >= 100) {
+          clearInterval(timer);
+          setTimeout(() => loader.setAttribute('data-done', 'true'), 180);
+        }
+      }, 95);
+    })();
+
+    // 2. Nav Scroll & Night Backdrop Transition + Mobile Menu
+    const nav = document.getElementById('mainNav');
+    const pageRoot = document.getElementById('pageRoot');
+    const toTopBtn = document.getElementById('toTopBtn');
+    const secSection = document.getElementById('security');
+    const dashSection = document.getElementById('dashboard-preview');
+
+    function onScroll() {
+      const y = window.scrollY;
+      nav.setAttribute('data-scrolled', y > 24 ? 'true' : 'false');
+      toTopBtn.setAttribute('data-show', y > 450 ? 'true' : 'false');
+
+      if (secSection && dashSection) {
+        const secTop = secSection.getBoundingClientRect().top;
+        const dashTop = dashSection.getBoundingClientRect().top;
+        const isDark = secTop < window.innerHeight * 0.55 && dashTop > window.innerHeight * 0.35;
+        pageRoot.classList.toggle('is-night', isDark);
+      }
+    }
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+
+    toTopBtn.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
+
+    const burgerBtn = document.getElementById('burgerBtn');
+    const mobileMenu = document.getElementById('mobileMenu');
+    burgerBtn.addEventListener('click', () => {
+      const open = mobileMenu.getAttribute('data-open') === 'true';
+      mobileMenu.setAttribute('data-open', open ? 'false' : 'true');
+    });
+
+    // 3. Hero Beat Tabs
+    const beats = [
+      {
+        title: 'Protection that never sleeps.',
+        desc: '16+ anti-nuke watchers, whitelisting and strict ownership guards react the instant a critical action fires.',
+        cmd: '›_ &master-antinuke'
+      },
+      {
+        title: 'Temporary rooms on demand.',
+        desc: 'Join-to-Create VCs with Lock, Unlock, Hide, Permit, Kick, Limit, Claim and auto-delete when everyone leaves.',
+        cmd: '›_ &voicemaster setup'
+      },
+      {
+        title: 'Order, kept effortless.',
+        desc: 'Ban, mute, kick, warn, purge, lock and snipe. Every staff action stays fast, consistent and logged.',
+        cmd: '›_ &ban @user raid'
+      },
+      {
+        title: 'Communities that grow.',
+        desc: '10 auto-created Level Roles (5 to 50), Voice XP ticker, Chat XP alerts and live server leaderboards.',
+        cmd: '›_ &setuplevelroles'
+      },
+      {
+        title: 'Economy & 20+ mini-games.',
+        desc: 'Keep chat active with wallets, daily rewards, shop, heist, blackjack, minesweeper, trivia & duels.',
+        cmd: '›_ &blackjack 500'
+      }
+    ];
+    let currentBeat = 0;
+    function setBeat(idx) {
+      currentBeat = idx;
+      const b = beats[idx];
+      document.getElementById('beatTitle').textContent = b.title;
+      document.getElementById('beatDesc').textContent = b.desc;
+      document.getElementById('beatCmd').textContent = b.cmd;
+      document.querySelectorAll('#heroTabs .kiki-hero-tab').forEach((btn, i) => {
+        btn.classList.toggle('is-active', i === idx);
+      });
+    }
+    document.querySelectorAll('#heroTabs .kiki-hero-tab').forEach(btn => {
+      btn.addEventListener('click', () => setBeat(Number(btn.dataset.beat)));
+    });
+    setInterval(() => setBeat((currentBeat + 1) % beats.length), 5000);
+
+    // 4. Security Layer Interactive Stepper
+    let activeLayer = 0;
+    function setLayer(idx) {
+      activeLayer = idx;
+      document.querySelectorAll('#securityLayers li').forEach(el => {
+        el.classList.toggle('is-active', Number(el.dataset.layer) === idx);
+      });
+      document.querySelectorAll('#flowNodes .v2-flow-node').forEach(el => {
+        el.classList.toggle('is-active', Number(el.dataset.layer) === idx);
+      });
+    }
+    document.querySelectorAll('#securityLayers li, #flowNodes .v2-flow-node').forEach(el => {
+      el.addEventListener('click', () => setLayer(Number(el.dataset.layer)));
+    });
+    setInterval(() => setLayer((activeLayer + 1) % 5), 3400);
+
+    // 5. Hydrate Live Bot Stats & Real KIKI Commands Marquee
+    const tones = ['tone-blush', 'tone-butter', 'tone-mint', 'tone-lilac', 'tone-latte'];
+    const fallbackCmds = [
+      { name: 'master-antinuke', description: 'Toggle all 16+ defense shields' },
+      { name: 'voicemaster setup', description: 'Deploy Join-to-Create temp VCs' },
+      { name: 'deafafkpanel', description: 'Deaf AFK Mover & Bypass panel' },
+      { name: 'setuplevelroles', description: 'Auto-create Level 5-50 roles' },
+      { name: 'setuplogs', description: 'Deploy 5 automated log channels' },
+      { name: 'autorolepanel', description: 'Interactive member join autorole' },
+      { name: 'cmdpanel', description: 'Control public command access' },
+      { name: 'rank', description: 'View voice level & progress' },
+      { name: 'leaderboard', description: 'Top Voice XP members' },
+      { name: 'balance', description: 'Check coins & bank wallet' },
+      { name: 'blackjack', description: 'Play interactive 21 card game' },
+      { name: 'ban', description: 'Ban a rule breaker cleanly' },
+      { name: 'purge', description: 'Bulk clean messages fast' },
+      { name: 'invitetracker', description: 'Live join/leave invite audit' }
+    ];
+
+    function renderMarquee(rowEl, items) {
+      const doubled = [...items, ...items];
+      rowEl.innerHTML = doubled.map((c, idx) => `
+        <li class="v2-cmd">
+          <div class="v2-tile ${tones[idx % tones.length]}" style="width:36px;height:36px;border-radius:11px;">⚡</div>
+          <div class="v2-cmd-text">
+            <code><b>&amp;</b>${c.name}</code>
+            <small>${(c.description || 'KIKI module').slice(0, 36)}</small>
+          </div>
+        </li>
+      `).join('');
+    }
+    renderMarquee(document.getElementById('marqueeRow1'), fallbackCmds);
+    renderMarquee(document.getElementById('marqueeRow2'), [...fallbackCmds].reverse());
+
+    fetch('/api/public/stats').then(r => r.json()).then(s => {
+      if (!s) return;
+      const cmdsText = `${Number(s.totalCommands || 1143).toLocaleString()}+`;
+      document.getElementById('heroCmdBadge').textContent = cmdsText;
+      document.getElementById('trustCmds').textContent = cmdsText;
+      document.getElementById('trustCats').textContent = s.categoryCount || 10;
+      document.getElementById('statCommands').textContent = cmdsText;
+      document.getElementById('statGuilds').textContent = s.guildCount > 0 ? s.guildCount.toLocaleString() : 'Live';
+      document.getElementById('statCategories').textContent = s.categoryCount || 10;
+      document.getElementById('statPing').textContent = (s.wsPing > 0 ? s.wsPing : 24) + 'ms';
+      document.getElementById('termCmds').textContent = cmdsText;
+      document.getElementById('footCmds').textContent = cmdsText;
+      document.getElementById('liveBotPill').textContent =
+        `${s.botName || 'KIKI'} Online · ${s.guildCount || 1} Server${s.guildCount === 1 ? '' : 's'} · ${cmdsText} Cmds`;
+
+      if (s.inviteUrl) {
+        ['navInviteBtn', 'heroInviteBtn', 'ctaInviteBtn', 'footInviteLink'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.href = s.inviteUrl;
+        });
+      }
+    }).catch(() => {});
+
+    fetch('/api/public/commands').then(r => r.json()).then(data => {
+      if (!Array.isArray(data?.commands) || data.commands.length < 10) return;
+      const featured = data.commands.slice(0, 28);
+      renderMarquee(document.getElementById('marqueeRow1'), featured.slice(0, 14));
+      renderMarquee(document.getElementById('marqueeRow2'), featured.slice(14, 28));
+    }).catch(() => {});
+  </script>
+</body>
+</html>

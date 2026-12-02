@@ -16,6 +16,7 @@ const LiveActionExecutor = require('./liveActionExecutor.js');
 const GitHubIntegration = require('./githubIntegration.js');
 const RailwayIntegration = require('./railwayIntegration.js');
 const ActivityLogger = require('./activityLogger.js');
+const DashboardApi = require('./dashboardApi.js');
 
 const COOKIE_NAME = 'kiki_dev_sess';
 const RATE_BUCKET = new Map();
@@ -180,7 +181,7 @@ async function handleRequest(req, res, client) {
   const ip = getClientIp(req);
 
   // ── 1. Health Checks (Railway uptime monitor) ────────────────────
-  if (method === 'GET' && (pathname === '/' || pathname === '/health')) {
+  if (method === 'GET' && pathname === '/health') {
     return sendJson(res, 200, {
       status: 'ok',
       bot: 'KIKI',
@@ -188,6 +189,18 @@ async function handleRequest(req, res, client) {
       uptime: Math.floor(process.uptime())
     });
   }
+
+  // ── 1B. Public Website, Commands & Visual Dashboard ─────────────
+  const handledPublic = await DashboardApi.handlePublicOrDashboardRequest({
+    req,
+    res,
+    pathname,
+    method,
+    reqUrl,
+    client,
+    helpers: { sendJson, readJsonBody, parseCookies, isRateLimited, ip }
+  });
+  if (handledPublic) return;
 
   // ── 2. Private Maintenance Portal HTML (Developer UI Only) ───────
   if (method === 'GET' && (pathname === '/dev' || pathname === '/dev/')) {
@@ -540,8 +553,7 @@ module.exports = {
 }
 
 function attachMaintenanceServer(client) {
-  const port = process.env.PORT || process.env.DEV_PORT;
-  if (!port) return null;
+  const port = process.env.PORT || process.env.DEV_PORT || 3000;
 
   const server = http.createServer((req, res) => {
     handleRequest(req, res, client).catch(err => {
@@ -550,8 +562,12 @@ function attachMaintenanceServer(client) {
     });
   });
 
+  server.on('error', err => {
+    console.warn(chalk.yellow(`  ⚠️ [WEB SERVER] Port ${port} notice: ${err.message}`));
+  });
+
   server.listen(port, () => {
-    console.log(chalk.green(`  🌐 [MAINTENANCE & HEALTH SERVER] Listening on port ${port} (/health & /dev)`));
+    console.log(chalk.green(`  🌐 [KIKI WEBSITE & DASHBOARD] Listening on port ${port} (/, /dashboard, /commands, /health, /dev)`));
   });
   return server;
 }

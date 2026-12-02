@@ -1,0 +1,53 @@
+// KIKI Bot - Web Dashboard & Website Link Command
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const KikiEmbed = require('../../utils/embed.js');
+const KIKI = require('../../utils/kiki.js');
+const DashboardApi = require('../../utils/dashboardApi.js');
+const config = require('../../config.js');
+
+function buildDashboardResponse(client) {
+  const stats = DashboardApi.getPublicStats(client);
+  const dashUrl = stats.dashboardUrl;
+  const baseUrl = dashUrl.replace(/\/dashboard$/, '');
+  const cmdsUrl = `${baseUrl}/commands`;
+  const inviteUrl = stats.inviteUrl;
+
+  const embed = KikiEmbed.build({
+    title: '🌐 KIKI Web Dashboard & Command Portal',
+    description:
+      `**Apne Discord server ko visually web dashboard se manage karein!**\n\n` +
+      `• 🏠 **Website:** ${baseUrl}\n` +
+      `• 🌐 **Dashboard:** [Open Dashboard](${dashUrl})\n` +
+      `• ⚡ **Commands:** [Browse ${client.totalCommands || '1,143+'} Commands](${cmdsUrl})\n\n` +
+      `*(Dashboard me login karne ke liye **Sign in via Discord DM** par click karein — bot aapko DM me 6-digit verification code bhejega!)*`,
+    color: config.COLORS.PRIMARY || 0x9B59B6,
+    footer: { text: `KIKI v${config.BOT_VERSION} • All-in-One Dashboard` },
+    timestamp: true
+  });
+
+  const row = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setLabel('🌐 Open Dashboard').setStyle(ButtonStyle.Link).setURL(dashUrl),
+    new ButtonBuilder().setLabel('⚡ All Commands').setStyle(ButtonStyle.Link).setURL(cmdsUrl),
+    new ButtonBuilder().setLabel('➕ Add Bot').setStyle(ButtonStyle.Link).setURL(inviteUrl)
+  );
+
+  return { embeds: [embed], components: [row] };
+}
+
+module.exports = {
+  data: new SlashCommandBuilder()
+    .setName('dashboard')
+    .setDescription('🌐 Get KIKI Bot Web Dashboard & Website link'),
+
+  category: 'utility',
+
+  async execute(interaction, client) {
+    await interaction.reply(buildDashboardResponse(client));
+  },
+
+  name: 'dashboard',
+  aliases: ['dash', 'website', 'web'],
+  async run(message, args, client) {
+    await message.reply(buildDashboardResponse(client));
+  }
+};

@@ -302,6 +302,9 @@ module.exports = {
         });
       }
       DevAccess.saveOwnerIntegrations(message.author.id, { [mapped]: rawValue });
+      if (mapped === 'dashboardBaseUrl') {
+        await require('../../utils/dashboardApi.js').syncBotProfileBio(client).catch(() => {});
+      }
       CloudSync.schedulePush(client, 3000);
       return message.channel.send({
         embeds: [KikiEmbed.success('Encrypted Setting Saved 🔐', `**${rawKeyName}** AES-256-GCM encrypted vault me save ho gaya hai! Ab website par Auto-Code AI **ON ✅** ho jayega.`)]

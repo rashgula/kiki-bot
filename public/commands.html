@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KIKI Commands | Browse All 1,143+ Bot Commands</title>
+  <link rel="icon" href="/favicon.png" type="image/png" />
+  <link rel="stylesheet" href="/styles/kiki.css" />
+  <style>
+    .cmd-controls {
+      display: grid; grid-template-columns: 1fr auto; gap: 1rem; margin: 2rem 0 1.2rem;
+    }
+    .cmd-pills { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.8rem; }
+    .cmd-pill {
+      border: 1px solid var(--line); background: #fffdf9; color: var(--ink-2);
+      border-radius: 99px; padding: .45rem .9rem; font-size: .82rem; font-weight: 600;
+      cursor: pointer; transition: all .2s var(--ease);
+    }
+    .cmd-pill:hover, .cmd-pill.is-active {
+      background: var(--coral); color: #fff; border-color: var(--coral);
+    }
+    .cmd-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: .9rem;
+    }
+    .cmd-card {
+      background: #fffdf9; border: 1px solid var(--line); border-radius: 18px;
+      padding: 1.1rem 1.2rem; box-shadow: var(--sh-1); display: flex; flex-direction: column; gap: .55rem;
+      transition: transform .25s var(--ease), box-shadow .25s var(--ease);
+    }
+    .cmd-card:hover { transform: translateY(-3px); box-shadow: var(--sh-2); }
+    .cmd-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+    .cmd-name {
+      font-family: var(--mono); font-size: .95rem; font-weight: 700; color: var(--ink);
+      cursor: pointer;
+    }
+    .cmd-name b { color: var(--coral-ink); }
+    .cmd-cat {
+      font-family: var(--mono); font-size: .68rem; text-transform: uppercase; letter-spacing: .1em;
+      padding: .22rem .55rem; border-radius: 99px; background: var(--blush); color: var(--blush-i);
+    }
+    .cmd-desc { margin: 0; font-size: .86rem; color: var(--ink-2); line-height: 1.48; }
+    .cmd-meta { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: auto; padding-top: .35rem; }
+    .cmd-alias {
+      font-family: var(--mono); font-size: .7rem; color: var(--ink-3);
+      border: 1px solid var(--line); background: var(--p1); border-radius: 6px; padding: .15rem .42rem;
+    }
+    @media (max-width: 680px) { .cmd-controls { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wg-landing">
+    <div class="wg-bg"></div>
+    <div class="wg-grain"></div>
+
+    <header class="wg-nav" data-scrolled="true">
+      <a class="wg-brand" href="/#overview">
+        <img class="wg-brand-ava" src="/assets/kiki-avatar.png" alt="KIKI Logo" />
+        <span>KIKI</span>
+        <span class="wg-brand-dot"></span>
+      </a>
+      <nav class="wg-nav-links">
+        <a class="wg-nav-link" href="/#overview">Overview</a>
+        <a class="wg-nav-link" href="/#features">Features</a>
+        <a class="wg-nav-link is-active" href="/commands">Commands</a>
+        <a class="wg-nav-link" href="/#faq">FAQ</a>
+        <a class="wg-nav-link" href="/dashboard">Dashboard</a>
+        <a class="wg-nav-link" href="/privacy">Privacy</a>
+        <a class="wg-nav-link" href="/terms">Terms</a>
+      </nav>
+      <div class="wg-nav-cta">
+        <a class="wg-btn wg-btn-primary wg-btn-sm" id="inviteBtn" href="https://discord.com/oauth2/authorize?client_id=1571080458404503684&permissions=8&integration_type=0&scope=bot+applications.commands" target="_blank" rel="noopener">
+          Add to Discord →
+        </a>
+      </div>
+    </header>
+
+    <main class="dash-shell">
+      <p class="v2-kicker"><span>Command Library</span> All Modules</p>
+      <h1 class="w2-title" style="font-size:clamp(2.2rem,5vw,3.8rem);">Explore all <span class="w2-em" id="cmdCountTitle">1,143+</span> KIKI commands.</h1>
+      <p class="v2-lead">Click any command to copy its <code class="inline">&amp;</code> invocation, or filter across all categories.</p>
+
+      <div class="cmd-controls">
+        <input class="dash-input" id="searchInput" type="search" placeholder="Search commands by name, alias, or description (e.g. antinuke, voicemaster, ban, rank)..." />
+        <a class="wg-btn wg-btn-ghost" href="/dashboard">Open Dashboard</a>
+      </div>
+
+      <div class="cmd-pills" id="categoryPills"></div>
+      <div class="cmd-grid" id="commandsGrid">
+        <div class="dash-panel">Loading KIKI command registry...</div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    let allCommands = [];
+    let currentCat = 'all';
+    let prefix = '&';
+
+    function renderPills(cats, total) {
+      const pills = document.getElementById('categoryPills');
+      const entries = Object.entries(cats || {}).sort((a, b) => b[1] - a[1]);
+      pills.innerHTML = `<button class="cmd-pill ${currentCat === 'all' ? 'is-active' : ''}" data-cat="all">All (${total})</button>` +
+        entries.map(([k, v]) => `<button class="cmd-pill ${currentCat === k ? 'is-active' : ''}" data-cat="${k}">${k.toUpperCase()} (${v})</button>`).join('');
+
+      pills.querySelectorAll('.cmd-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          currentCat = btn.dataset.cat;
+          renderPills(cats, total);
+          renderGrid();
+        });
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    }
+
+    function renderGrid() {
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      let items = allCommands;
+      if (currentCat !== 'all') items = items.filter(c => c.category.toLowerCase() === currentCat.toLowerCase());
+      if (q) {
+        items = items.filter(c =>
+          c.name.toLowerCase().includes(q) ||
+          (c.description || '').toLowerCase().includes(q) ||
+          (c.aliases || []).some(a => a.toLowerCase().includes(q))
+        );
+      }
+
+      const shown = items.slice(0, 240);
+      const grid = document.getElementById('commandsGrid');
+      if (shown.length === 0) {
+        grid.innerHTML = `<div class="dash-panel">No commands matched "<b>${escapeHtml(q)}</b>".</div>`;
+        return;
+      }
+
+      grid.innerHTML = shown.map(c => `
+        <article class="cmd-card">
+          <div class="cmd-top">
+            <span class="cmd-name" onclick="copyCmd('${escapeHtml(prefix + c.name)}', this)"><b>${escapeHtml(prefix)}</b>${escapeHtml(c.name)}</span>
+            <span class="cmd-cat">${escapeHtml(c.category)}</span>
+          </div>
+          <p class="cmd-desc">${escapeHtml(c.description || 'KIKI utility command')}</p>
+          <div class="cmd-meta">
+            ${c.slash ? `<span class="cmd-alias">${escapeHtml(c.slash)}</span>` : ''}
+            ${(c.aliases || []).slice(0, 4).map(a => `<span class="cmd-alias">${escapeHtml(prefix + a)}</span>`).join('')}
+          </div>
+        </article>
+      `).join('');
+
+      if (items.length > 240) {
+        grid.innerHTML += `<div class="dash-panel" style="grid-column:1/-1;text-align:center;">Showing 240 of ${items.length} commands — refine your search above to filter specific commands.</div>`;
+      }
+    }
+
+    window.copyCmd = function(cmdText, el) {
+      navigator.clipboard?.writeText(cmdText);
+      const prev = el.innerHTML;
+      el.innerHTML = '✓ Copied!';
+      setTimeout(() => el.innerHTML = prev, 900);
+    };
+
+    document.getElementById('searchInput').addEventListener('input', renderGrid);
+
+    fetch('/api/public/commands').then(r => r.json()).then(data => {
+      allCommands = data.commands || [];
+      prefix = data.prefix || '&';
+      document.getElementById('cmdCountTitle').textContent = (data.total || allCommands.length).toLocaleString() + '+';
+      renderPills(data.categories, data.total || allCommands.length);
+      renderGrid();
+    });
+  </script>
+</body>
+</html>

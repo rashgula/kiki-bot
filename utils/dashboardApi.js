@@ -1,0 +1,627 @@
+// KIKI Bot - Public Website, Command Explorer & Visual Dashboard API Handler
+// Serves the Waguri-inspired editorial website, searchable commands directory,
+// live read-only status/stats, and authenticated server dashboard endpoints.
+
+const fs = require('fs');
+const path = require('path');
+const { PermissionsBitField, ChannelType } = require('discord.js');
+const KIKI = require('./kiki.js');
+const config = require('../config.js');
+const DevAccess = require('./devAccess.js');
+const DevSecrets = require('./devSecrets.js');
+const CloudSync = require('./cloudSync.js');
+
+const REPO_ROOT = path.resolve(__dirname, '..');
+const PUBLIC_DIR = path.join(REPO_ROOT, 'public');
+const ASSETS_DIR = path.join(REPO_ROOT, 'assets');
+const REGISTRY_FILE = path.join(REPO_ROOT, 'kiki all cmd', 'commands_registry.json');
+
+const DASH_COOKIE_NAME = 'kiki_dash_sess';
+const OTP_CHALLENGES = new Map(); // userId -> { codeHash, expiresAt, attempts, discordTag }
+let cachedRegistry = null;
+let cachedRegistryAt = 0;
+
+function loadCommandsRegistry() {
+  const now = Date.now();
+  if (cachedRegistry && (now - cachedRegistryAt) < 60000) return cachedRegistry;
+  try {
+    if (fs.existsSync(REGISTRY_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(REGISTRY_FILE, 'utf8'));
+      cachedRegistry = parsed;
+      cachedRegistryAt = now;
+      return parsed;
+    }
+  } catch (err) {
+    console.error('[DASHBOARD API] Failed reading commands registry:', err.message);
+  }
+  return { totalCommands: 1143, categories: {} };
+}
+
+function getAllPublicCommands(client) {
+  const reg = loadCommandsRegistry();
+  const list = [];
+  const seen = new Set();
+
+  if (reg.categories && typeof reg.categories === 'object') {
+    for (const [cat, items] of Object.entries(reg.categories)) {
+      if (!Array.isArray(items)) continue;
+      for (const item of items) {
+        const name = String(item.name || '').trim();
+        if (!name || seen.has(`${cat}:${name}`)) continue;
+        seen.add(`${cat}:${name}`);
+        list.push({
+          name,
+          category: cat,
+          description: item.description || item.desc || 'KIKI utility command',
+          aliases: Array.isArray(item.aliases) ? item.aliases.slice(0, 6) : [],
+          slash: item.slash || null
+        });
+      }
+    }
+  }
+
+  // Merge any runtime prefix commands not in static registry
+  if (client?.prefixCommands) {
+    for (const [cmdName, cmd] of client.prefixCommands.entries()) {
+      const canonical = cmd?.name || cmdName;
+      const cat = cmd?.category || 'utility';
+      if (!canonical || seen.has(`${cat}:${canonical}`)) continue;
+      if (cmd?.name !== cmdName) continue; // skip alias duplicates
+      seen.add(`${cat}:${canonical}`);
+      list.push({
+        name: canonical,
+        category: cat,
+        description: cmd?.data?.description || cmd?.description || 'KIKI command module',
+        aliases: Array.isArray(cmd?.aliases) ? cmd.aliases.slice(0, 6) : [],
+        slash: cmd?.data?.name ? `/${cmd.data.name}` : null
+      });
+    }
+  }
+
+  return list;
+}
+
+function getCategoryCounts(commands) {
+  const counts = {};
+  for (const c of commands) {
+    counts[c.category] = (counts[c.category] || 0) + 1;
+  }
+  return counts;
+}
+
+function getPublicStats(client, req = null) {
+  const cmds = getAllPublicCommands(client);
+  const categories = getCategoryCounts(cmds);
+  const guilds = client?.guilds?.cache;
+  const guildList = guilds ? [...guilds.values()] : [];
+  const guildCount = guildList.length;
+  const userCount = guildList.reduce((sum, g) => sum + (g.memberCount || 0), 0);
+  const botId = client?.user?.id || process.env.CLIENT_ID || '1571080458404503684';
+  const baseUrl = DevAccess.getDashboardBaseUrl(req);
+
+  return {
+    botName: config.BOT_NAME || 'KIKI',
+    version: config.BOT_VERSION || '2.2',
+    tagline: config.BOT_TAGLINE || 'Gothic Utility & All-in-One Server Engine',
+    prefix: config.PREFIX || '&',
+    ready: Boolean(client?.isReady?.()),
+    wsPing: client?.ws?.ping ?? 0,
+    uptimeSec: Math.floor(process.uptime()),
+    guildCount,
+    userCount,
+    totalCommands: Math.max(cmds.length, client?.totalCommands || 0, 1143),
+    categoryCount: Object.keys(categories).length || 10,
+    categories,
+    inviteUrl: KIKI.getBotInviteUrl(botId),
+    dashboardUrl: `${baseUrl}/dashboard`,
+    avatarUrl: '/assets/kiki-avatar.png',
+    bannerUrl: '/assets/kiki-banner.png'
+  };
+}
+
+function serveFileWithType(res, filePath, contentType, cacheHeader = 'public, max-age=3600') {
+  if (!fs.existsSync(filePath)) return false;
+  const data = fs.readFileSync(filePath);
+  res.writeHead(200, {
+    'Content-Type': contentType,
+    'Cache-Control': cacheHeader,
+    'X-Content-Type-Options': 'nosniff'
+  });
+  res.end(data);
+  return true;
+}
+
+function buildSessionCookie(req, tokenValue, maxAgeSec) {
+  const isHttps = String(req.headers['x-forwarded-proto'] || '').toLowerCase().includes('https') || Boolean(process.env.RAILWAY_PUBLIC_DOMAIN);
+  const parts = [
+    `${DASH_COOKIE_NAME}=${encodeURIComponent(tokenValue)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${maxAgeSec}`
+  ];
+  if (isHttps) parts.push('Secure');
+  return parts.join('; ');
+}
+
+function clearSessionCookie() {
+  return `${DASH_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+}
+
+function createDashSession(userId, discordTag) {
+  const exp = Date.now() + 7 * 24 * 60 * 60 * 1000;
+  const payload = Buffer.from(JSON.stringify({ uid: String(userId), tag: String(discordTag || userId), exp }), 'utf8').toString('base64url');
+  return {
+    cookieValue: DevSecrets.signPayload(payload),
+    maxAgeSec: 7 * 24 * 60 * 60
+  };
+}
+
+function verifyDashSession(rawCookie) {
+  if (!rawCookie) return null;
+  const payload = DevSecrets.verifySignedPayload(rawCookie);
+  if (!payload) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!parsed?.uid || !parsed?.exp || Date.now() > parsed.exp) return null;
+    return { discordId: String(parsed.uid), discordTag: String(parsed.tag || parsed.uid), expiresAt: parsed.exp };
+  } catch {
+    return null;
+  }
+}
+
+async function canMemberManageGuild(guild, userId) {
+  if (!guild || !userId) return { manage: false, owner: false };
+  const uid = String(userId);
+  if (KIKI.isServerOrBotOwner(guild, uid)) {
+    return { manage: true, owner: true };
+  }
+  const member = guild.members.cache.get(uid) || await guild.members.fetch(uid).catch(() => null);
+  if (!member) return { manage: false, owner: false };
+  const hasAdmin = member.permissions.has(PermissionsBitField.Flags.Administrator) ||
+                   member.permissions.has(PermissionsBitField.Flags.ManageGuild);
+  return { manage: hasAdmin, owner: false };
+}
+
+async function resolveTargetUserForOtp(client, input) {
+  const clean = String(input || '').trim().replace(/^@/, '');
+  if (!clean) return null;
+
+  // Direct ID
+  if (/^\d{17,20}$/.test(clean)) {
+    const u = client.users.cache.get(clean) || await client.users.fetch(clean).catch(() => null);
+    if (u) return u;
+  }
+
+  // Username lookup across shared guilds
+  const lower = clean.toLowerCase();
+  for (const guild of client.guilds.cache.values()) {
+    const found = guild.members.cache.find(m =>
+      m.user?.username?.toLowerCase() === lower ||
+      m.user?.tag?.toLowerCase() === lower ||
+      m.displayName?.toLowerCase() === lower
+    );
+    if (found?.user) return found.user;
+  }
+  return null;
+}
+
+async function getManageableGuildIds(client, userId) {
+  const ids = [];
+  if (!client?.guilds?.cache || !userId) return ids;
+  for (const guild of client.guilds.cache.values()) {
+    const perm = await canMemberManageGuild(guild, userId);
+    if (perm.manage) ids.push(guild.id);
+  }
+  return ids;
+}
+
+function buildSanitizedGuildConfig(guild, cfg) {
+  const gData = cfg.guilds?.[guild.id] || {};
+  const antiModules = gData.antinuke_modules || cfg.antinuke_modules || {};
+  const enabledShields = Object.values(antiModules).filter(Boolean).length;
+
+  return {
+    id: guild.id,
+    name: guild.name,
+    memberCount: guild.memberCount || 0,
+    iconUrl: guild.iconURL({ size: 128, extension: 'png' }) || '/assets/kiki-avatar.png',
+    summary: {
+      masterAntinuke: Boolean(gData.master_antinuke ?? cfg.master_antinuke),
+      antinuke: Boolean(gData.antinuke ?? cfg.antinuke),
+      enabledShields,
+      punishment: gData.punishment || cfg.punishment || 'ban',
+      prefix: gData.prefix || cfg.prefix || config.PREFIX || '&',
+      voiceMasterEnabled: Boolean(gData.voice_master_enabled ?? cfg.voice_master_enabled),
+      deafMoverEnabled: Boolean(gData.deaf_mover_enabled ?? cfg.deaf_mover_enabled),
+      deafTimeoutMinutes: Number(gData.deaf_timeout_minutes ?? cfg.deaf_timeout_minutes ?? 10),
+      chatXpEnabled: Boolean(gData.chat_xp_enabled ?? cfg.chat_xp_enabled ?? true),
+      chatLevelAlerts: Boolean(gData.chat_level_alerts ?? cfg.chat_level_alerts ?? true),
+      levelStackRoles: Boolean(gData.level_stack_roles ?? cfg.level_stack_roles ?? true),
+      levelRolesCount: Object.keys(gData.level_roles || cfg.level_roles || {}).length
+    }
+  };
+}
+
+function buildEditableGuildDetails(guild, cfg, canOwnerControls) {
+  const gData = cfg.guilds?.[guild.id] || {};
+  const antiModules = { ...(cfg.antinuke_modules || {}), ...(gData.antinuke_modules || {}) };
+
+  const textChannels = guild.channels.cache
+    .filter(c => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement)
+    .sort((a, b) => a.position - b.position)
+    .map(c => ({ id: c.id, name: `#${c.name}` }));
+
+  const voiceChannels = guild.channels.cache
+    .filter(c => c.type === ChannelType.GuildVoice)
+    .sort((a, b) => a.position - b.position)
+    .map(c => ({ id: c.id, name: `🔊 ${c.name}` }));
+
+  const categories = guild.channels.cache
+    .filter(c => c.type === ChannelType.GuildCategory)
+    .sort((a, b) => a.position - b.position)
+    .map(c => ({ id: c.id, name: c.name }));
+
+  const roles = guild.roles.cache
+    .filter(r => r.id !== guild.id && !r.managed)
+    .sort((a, b) => b.position - a.position)
+    .map(r => ({ id: r.id, name: `@${r.name}`, color: r.hexColor }));
+
+  return {
+    canOwnerControls,
+    channels: { text: textChannels, voice: voiceChannels, categories },
+    roles,
+    settings: {
+      prefix: gData.prefix || cfg.prefix || config.PREFIX || '&',
+      antinuke: Boolean(gData.antinuke ?? cfg.antinuke),
+      master_antinuke: Boolean(gData.master_antinuke ?? cfg.master_antinuke),
+      punishment: gData.punishment || cfg.punishment || 'ban',
+      antinuke_modules: antiModules,
+      welcome_channel_id: gData.welcome_channel_id || cfg.welcome_channel_id || '',
+      welcome_message: gData.welcome_message || '',
+      leave_channel_id: gData.leave_channel_id || cfg.leave_channel_id || '',
+      leave_message: gData.leave_message || '',
+      autorole_id: gData.autorole_id || cfg.autorole_id || '',
+      voice_master_enabled: Boolean(gData.voice_master_enabled ?? cfg.voice_master_enabled),
+      voice_master_category_id: gData.voice_master_category_id || '',
+      voice_master_channel_id: gData.voice_master_channel_id || '',
+      voice_master_log_channel_id: gData.voice_master_log_channel_id || '',
+      deaf_mover_enabled: Boolean(gData.deaf_mover_enabled ?? cfg.deaf_mover_enabled),
+      deaf_afk_channel_id: gData.deaf_afk_channel_id || '',
+      deaf_timeout_minutes: Number(gData.deaf_timeout_minutes ?? 10),
+      deaf_bypass_users: Array.isArray(gData.deaf_bypass_users) ? gData.deaf_bypass_users : [],
+      deaf_bypass_roles: Array.isArray(gData.deaf_bypass_roles) ? gData.deaf_bypass_roles : [],
+      chat_xp_enabled: Boolean(gData.chat_xp_enabled ?? cfg.chat_xp_enabled ?? true),
+      chat_level_alerts: Boolean(gData.chat_level_alerts ?? cfg.chat_level_alerts ?? true),
+      chat_level_channel_id: gData.chat_level_channel_id || cfg.chat_level_channel_id || '',
+      level_channel_id: gData.level_channel_id || cfg.level_channel_id || '',
+      level_stack_roles: Boolean(gData.level_stack_roles ?? cfg.level_stack_roles ?? true),
+      security_log_channel_id: gData.security_log_channel_id || cfg.security_log_channel_id || '',
+      voice_log_channel_id: gData.voice_log_channel_id || cfg.voice_log_channel_id || '',
+      chat_log_channel_id: gData.chat_log_channel_id || cfg.chat_log_channel_id || '',
+      log_channel_id: gData.log_channel_id || cfg.log_channel_id || '',
+      whitelist: Array.isArray(cfg.whitelist) ? cfg.whitelist : []
+    }
+  };
+}
+
+async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqUrl, client, helpers }) {
+  const { sendJson, readJsonBody, parseCookies, isRateLimited, ip } = helpers;
+
+  // ── 1. Static Assets (Logo, Banner, Favicon, Stylesheet) ────────
+  if (method === 'GET' && (pathname === '/assets/kiki-avatar.png' || pathname === '/favicon.png' || pathname === '/favicon.ico')) {
+    if (serveFileWithType(res, path.join(ASSETS_DIR, 'kiki-avatar.png'), 'image/png', 'public, max-age=86400')) return true;
+  }
+  if (method === 'GET' && pathname === '/assets/kiki-banner.png') {
+    if (serveFileWithType(res, path.join(ASSETS_DIR, 'kiki-banner.png'), 'image/png', 'public, max-age=86400')) return true;
+  }
+  if (method === 'GET' && pathname === '/styles/kiki.css') {
+    if (serveFileWithType(res, path.join(PUBLIC_DIR, 'waguri-kiki.css'), 'text/css; charset=utf-8', 'public, max-age=300')) return true;
+  }
+
+  // ── 2. Public Website Pages ─────────────────────────────────────
+  const pageMap = {
+    '/': 'index.html',
+    '/commands': 'commands.html',
+    '/commands/': 'commands.html',
+    '/dashboard': 'dashboard.html',
+    '/dashboard/': 'dashboard.html',
+    '/login': 'dashboard.html',
+    '/privacy': 'legal.html',
+    '/terms': 'legal.html'
+  };
+
+  if (method === 'GET' && pageMap[pathname]) {
+    const filePath = path.join(PUBLIC_DIR, pageMap[pathname]);
+    if (fs.existsSync(filePath)) {
+      const html = fs.readFileSync(filePath, 'utf8');
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        'X-Content-Type-Options': 'nosniff'
+      });
+      res.end(html);
+      return true;
+    }
+  }
+
+  // ── 3. Public Read-Only APIs ────────────────────────────────────
+  if (method === 'GET' && pathname === '/api/public/stats') {
+    return sendJson(res, 200, getPublicStats(client, req)), true;
+  }
+
+  if (method === 'GET' && pathname === '/api/public/commands') {
+    const all = getAllPublicCommands(client);
+    const q = (reqUrl.searchParams.get('q') || '').trim().toLowerCase();
+    const cat = (reqUrl.searchParams.get('category') || 'all').trim().toLowerCase();
+
+    let filtered = all;
+    if (cat && cat !== 'all') {
+      filtered = filtered.filter(c => c.category.toLowerCase() === cat);
+    }
+    if (q) {
+      filtered = filtered.filter(c =>
+        c.name.toLowerCase().includes(q) ||
+        c.description.toLowerCase().includes(q) ||
+        c.category.toLowerCase().includes(q) ||
+        c.aliases.some(a => a.toLowerCase().includes(q))
+      );
+    }
+
+    return sendJson(res, 200, {
+      total: all.length,
+      filteredTotal: filtered.length,
+      prefix: config.PREFIX || '&',
+      categories: getCategoryCounts(all),
+      commands: filtered
+    }), true;
+  }
+
+  if (method === 'GET' && pathname === '/api/public/guilds') {
+    const cfg = KIKI.loadConfig();
+    const guilds = client?.guilds?.cache
+      ? [...client.guilds.cache.values()].map(g => buildSanitizedGuildConfig(g, cfg))
+      : [];
+    return sendJson(res, 200, { guilds }), true;
+  }
+
+  // ── 4. Dashboard Auth & Management APIs (/api/dashboard/*) ─────
+  if (pathname.startsWith('/api/dashboard/')) {
+    const cookies = parseCookies(req);
+    const session = verifyDashSession(cookies[DASH_COOKIE_NAME]);
+
+    if (method === 'GET' && pathname === '/api/dashboard/me') {
+      if (!session) {
+        return sendJson(res, 200, { authenticated: false, manageableGuildIds: [] }), true;
+      }
+      const manageableGuildIds = await getManageableGuildIds(client, session.discordId);
+      return sendJson(res, 200, {
+        authenticated: true,
+        user: { discordId: session.discordId, discordTag: session.discordTag },
+        manageableGuildIds
+      }), true;
+    }
+
+    if (method === 'POST' && pathname === '/api/dashboard/auth/send-otp') {
+      if (isRateLimited(ip, 15, 60000)) {
+        return sendJson(res, 429, { error: 'Too many requests. Please wait a minute.' }), true;
+      }
+      const body = await readJsonBody(req);
+      const user = await resolveTargetUserForOtp(client, body.identifier);
+      if (!user) {
+        return sendJson(res, 404, { error: 'Discord user nahi mila! Apna Discord User ID ya exact username dalein (server me KIKI ke sath hona chahiye).' }), true;
+      }
+
+      const manageable = await getManageableGuildIds(client, user.id);
+      if (manageable.length === 0) {
+        return sendJson(res, 403, { error: 'Aapke paas kisi bhi KIKI server me Administrator / Manage Server permission nahi hai.' }), true;
+      }
+
+      const code = DevSecrets.generateOtp();
+      OTP_CHALLENGES.set(user.id, {
+        codeHash: DevSecrets.hashToken(`${user.id}:${code}`),
+        expiresAt: Date.now() + 10 * 60 * 1000,
+        attempts: 0,
+        discordTag: user.tag || user.username
+      });
+
+      try {
+        await user.send({
+          content:
+            `🔮 **KIKI Dashboard Verification Code**\n` +
+            `Your one-time login code is: **\`${code}\`**\n` +
+            `*(Expires in 10 minutes • Server(s) unlocked: ${manageable.length})*`
+        });
+      } catch (e) {
+        return sendJson(res, 400, { error: 'Aapke Discord DMs band (closed) hain! Server privacy settings me DMs allow karein.' }), true;
+      }
+
+      return sendJson(res, 200, {
+        success: true,
+        userId: user.id,
+        discordTag: user.tag || user.username,
+        message: `Verification code sent to ${user.tag || user.username} via Discord DM!`
+      }), true;
+    }
+
+    if (method === 'POST' && pathname === '/api/dashboard/auth/verify-otp') {
+      if (isRateLimited(ip, 20, 60000)) {
+        return sendJson(res, 429, { error: 'Too many attempts. Wait a minute.' }), true;
+      }
+      const body = await readJsonBody(req);
+      const userId = String(body.userId || '').trim();
+      const code = String(body.code || '').trim();
+      const rec = OTP_CHALLENGES.get(userId);
+      if (!rec || Date.now() > rec.expiresAt) {
+        OTP_CHALLENGES.delete(userId);
+        return sendJson(res, 401, { error: 'OTP expired or invalid. Request a new code.' }), true;
+      }
+      rec.attempts++;
+      if (rec.attempts > 5) {
+        OTP_CHALLENGES.delete(userId);
+        return sendJson(res, 429, { error: 'Too many wrong attempts. Request a new code.' }), true;
+      }
+      const expected = DevSecrets.hashToken(`${userId}:${code}`);
+      if (!DevSecrets.safeEqual(rec.codeHash, expected)) {
+        return sendJson(res, 401, { error: 'Galat verification code!' }), true;
+      }
+
+      OTP_CHALLENGES.delete(userId);
+      const sess = createDashSession(userId, rec.discordTag);
+      const manageableGuildIds = await getManageableGuildIds(client, userId);
+
+      return sendJson(res, 200, {
+        success: true,
+        user: { discordId: userId, discordTag: rec.discordTag },
+        manageableGuildIds
+      }, { 'Set-Cookie': buildSessionCookie(req, sess.cookieValue, sess.maxAgeSec) }), true;
+    }
+
+    if (method === 'POST' && pathname === '/api/dashboard/auth/logout') {
+      return sendJson(res, 200, { success: true }, { 'Set-Cookie': clearSessionCookie() }), true;
+    }
+
+    // Match /api/dashboard/guild/:guildId(/settings)?
+    const guildMatch = pathname.match(/^\/api\/dashboard\/guild\/(\d{17,20})(\/settings)?$/);
+    if (guildMatch) {
+      const guildId = guildMatch[1];
+      const isSettingsPost = Boolean(guildMatch[2]);
+      const guild = client?.guilds?.cache?.get(guildId);
+      if (!guild) return sendJson(res, 404, { error: 'Server not found or bot is not in this server.' }), true;
+
+      if (method === 'GET' && !isSettingsPost) {
+        const cfg = KIKI.loadConfig();
+        const summary = buildSanitizedGuildConfig(guild, cfg);
+        if (!session) {
+          return sendJson(res, 200, { authenticated: false, editable: false, guild: summary }), true;
+        }
+        const perm = await canMemberManageGuild(guild, session.discordId);
+        if (!perm.manage) {
+          return sendJson(res, 200, { authenticated: true, editable: false, guild: summary }), true;
+        }
+        return sendJson(res, 200, {
+          authenticated: true,
+          editable: true,
+          guild: summary,
+          ...buildEditableGuildDetails(guild, cfg, perm.owner)
+        }), true;
+      }
+
+      if (method === 'POST' && isSettingsPost) {
+        if (!session) {
+          return sendJson(res, 401, { error: 'Please sign in with Discord first to save settings.' }), true;
+        }
+        const perm = await canMemberManageGuild(guild, session.discordId);
+        if (!perm.manage) {
+          return sendJson(res, 403, { error: 'You need Administrator or Manage Server permission in this guild.' }), true;
+        }
+
+        const body = await readJsonBody(req);
+        const cfg = KIKI.loadConfig();
+        if (!cfg.guilds) cfg.guilds = {};
+        if (!cfg.guilds[guild.id]) cfg.guilds[guild.id] = {};
+        const gData = cfg.guilds[guild.id];
+
+        // Basic prefix & modules
+        if (typeof body.prefix === 'string' && body.prefix.trim() && body.prefix.trim().length <= 5) {
+          gData.prefix = body.prefix.trim();
+        }
+        const channelFields = [
+          'welcome_channel_id', 'leave_channel_id', 'autorole_id',
+          'voice_master_category_id', 'voice_master_channel_id', 'voice_master_log_channel_id',
+          'deaf_afk_channel_id', 'chat_level_channel_id', 'level_channel_id',
+          'security_log_channel_id', 'voice_log_channel_id', 'chat_log_channel_id', 'log_channel_id'
+        ];
+        for (const f of channelFields) {
+          if (body[f] !== undefined) {
+            gData[f] = body[f] ? String(body[f]).trim() : null;
+          }
+        }
+        if (typeof body.welcome_message === 'string') gData.welcome_message = body.welcome_message.slice(0, 1000);
+        if (typeof body.leave_message === 'string') gData.leave_message = body.leave_message.slice(0, 1000);
+
+        const boolFields = [
+          'voice_master_enabled', 'deaf_mover_enabled',
+          'chat_xp_enabled', 'chat_level_alerts', 'level_stack_roles'
+        ];
+        for (const bf of boolFields) {
+          if (typeof body[bf] === 'boolean') gData[bf] = body[bf];
+        }
+
+        if (body.deaf_timeout_minutes !== undefined) {
+          const mins = Math.max(1, Math.min(60, parseInt(body.deaf_timeout_minutes, 10) || 10));
+          gData.deaf_timeout_minutes = mins;
+        }
+        if (Array.isArray(body.deaf_bypass_users)) {
+          gData.deaf_bypass_users = body.deaf_bypass_users.map(String).filter(id => /^\d{17,20}$/.test(id));
+        }
+        if (Array.isArray(body.deaf_bypass_roles)) {
+          gData.deaf_bypass_roles = body.deaf_bypass_roles.map(String).filter(id => /^\d{17,20}$/.test(id));
+        }
+
+        // Strict owner-only controls for Anti-Nuke & Whitelist
+        if (perm.owner) {
+          if (typeof body.antinuke === 'boolean') gData.antinuke = body.antinuke;
+          if (typeof body.master_antinuke === 'boolean') gData.master_antinuke = body.master_antinuke;
+          if (['ban', 'kick', 'quarantine'].includes(body.punishment)) gData.punishment = body.punishment;
+          if (body.antinuke_modules && typeof body.antinuke_modules === 'object') {
+            gData.antinuke_modules = { ...(gData.antinuke_modules || {}), ...body.antinuke_modules };
+          }
+          if (Array.isArray(body.whitelist)) {
+            cfg.whitelist = [...new Set(body.whitelist.map(String).filter(id => /^\d{17,20}$/.test(id)))];
+          }
+        }
+
+        KIKI.saveConfig(cfg);
+        CloudSync.schedulePush(client, 3000);
+
+        return sendJson(res, 200, {
+          success: true,
+          message: `Saved configuration for ${guild.name}!`,
+          ...buildEditableGuildDetails(guild, cfg, perm.owner)
+        }), true;
+      }
+    }
+
+    return sendJson(res, 404, { error: 'Dashboard endpoint not found' }), true;
+  }
+
+  return false;
+}
+
+async function syncBotProfileBio(client) {
+  if (!client || !client.application) return null;
+  try {
+    await client.application.fetch().catch(() => {});
+    const inviteUrl = KIKI.getBotInviteUrl(client.user?.id);
+    const baseUrl = DevAccess.getDashboardBaseUrl();
+    const isPublicUrl = Boolean(baseUrl && !/localhost|127\.0\.0\.1/i.test(baseUrl));
+    const dashboardLine = isPublicUrl
+      ? `🌐 Dashboard: ${baseUrl}/dashboard`
+      : `🌐 Dashboard: Type &dashboard or click Add App`;
+
+    const description =
+      `🔮 KIKI — All-in-One Discord Bot | ${client.totalCommands || '1,143+'} Commands\n` +
+      `🛡️ Master Anti-Nuke • 🔊 Voice Master • 👑 Leveling\n` +
+      `${dashboardLine}`;
+
+    await client.application.edit({
+      customInstallURL: inviteUrl,
+      installParams: {
+        scopes: ['bot', 'applications.commands'],
+        permissions: new PermissionsBitField(['Administrator'])
+      },
+      description
+    });
+    return { updated: true, description, dashboardUrl: isPublicUrl ? `${baseUrl}/dashboard` : null };
+  } catch (err) {
+    return { updated: false, error: err.message };
+  }
+}
+
+module.exports = {
+  handlePublicOrDashboardRequest,
+  getPublicStats,
+  getAllPublicCommands,
+  syncBotProfileBio
+};
