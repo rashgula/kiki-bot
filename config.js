@@ -6,8 +6,8 @@ module.exports = {
   BOT_NAME: 'KIKI',
   BOT_VERSION: '2.2',
   BOT_TAGLINE: '🔮 Gothic Utility | Dark Arts Discord Engine',
-  AVATAR_URL: 'https://cdn.discordapp.com/avatars/1571080458404503684/e94dee9baa9bc52eb4dbf95fa11343b0.webp?size=1024',
-  BANNER_URL: 'https://cdn.discordapp.com/banners/1571080458404503684/19023011183cb85d8d8b649cbb9c287e.webp?size=1024',
+  AVATAR_URL: 'https://cdn.discordapp.com/avatars/1571080458404503684/1b7adc30ec0832f0d9d49e091c56344e.webp?size=1024',
+  BANNER_URL: 'https://cdn.discordapp.com/banners/1571080458404503684/8891ea481996887e95f36d668f12fcdb.webp?size=1024',
 
   // ═══════════════════════════════════════
   //   GOTHIC PURPLE THEME COLORS
@@ -28,9 +28,9 @@ module.exports = {
   //   EMBED DEFAULTS
   // ═══════════════════════════════════════
   EMBED: {
-    FOOTER: '「 KIKI 」• Gothic Utility v2.2',
-    FOOTER_ICON: 'https://cdn.discordapp.com/avatars/1571080458404503684/e94dee9baa9bc52eb4dbf95fa11343b0.webp?size=128',
-    THUMBNAIL: 'https://cdn.discordapp.com/avatars/1571080458404503684/e94dee9baa9bc52eb4dbf95fa11343b0.webp?size=128',
+    FOOTER: '「 KIKI 」• All-in-One Utility v2.2',
+    FOOTER_ICON: 'https://cdn.discordapp.com/avatars/1571080458404503684/1b7adc30ec0832f0d9d49e091c56344e.webp?size=128',
+    THUMBNAIL: 'https://cdn.discordapp.com/avatars/1571080458404503684/1b7adc30ec0832f0d9d49e091c56344e.webp?size=128',
   },
 
   // ═══════════════════════════════════════
