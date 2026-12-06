@@ -27,9 +27,9 @@ const FAST_404_BODY = Buffer.from('{"error":"Not found"}');
 const FAST_414_BODY = Buffer.from('{"error":"Request URI invalid or too long."}');
 const FAST_405_BODY = Buffer.from('{"error":"Method not allowed."}');
 
-const FAST_HEADERS_429 = { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '60', 'Cache-Control': 'no-store', 'Connection': 'close', 'Content-Length': String(FAST_429_BODY.length) };
-const FAST_HEADERS_503 = { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '15', 'Cache-Control': 'no-store', 'Connection': 'close', 'Content-Length': String(FAST_503_BODY.length) };
-const FAST_HEADERS_OTHER = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'close' };
+const FAST_HEADERS_429 = { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '60', 'Cache-Control': 'no-store', 'Connection': 'close', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'", 'Content-Length': String(FAST_429_BODY.length) };
+const FAST_HEADERS_503 = { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '15', 'Cache-Control': 'no-store', 'Connection': 'close', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'", 'Content-Length': String(FAST_503_BODY.length) };
+const FAST_HEADERS_OTHER = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'close', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'" };
 
 // Event Loop Lag Monitor to keep Discord Gateway heartbeat healthy under flood
 let eld = null;

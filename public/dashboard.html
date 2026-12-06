@@ -264,8 +264,8 @@
               <div id="otpStep2" style="display:none;flex-direction:column;gap:.82rem;text-align:left;">
                 <p style="font-size:.86rem;color:var(--mint-i);background:var(--mint);padding:.65rem .85rem;border-radius:12px;margin:0;" id="otpSentMsg"></p>
                 <div class="dash-field">
-                  <label>6-Digit Verification Code</label>
-                  <input class="dash-input" id="otpCodeInput" placeholder="123456" maxlength="6" />
+                  <label>8-Char Verification Code</label>
+                  <input class="dash-input" id="otpCodeInput" placeholder="Enter 8-char code" maxlength="12" style="text-transform:uppercase;" />
                 </div>
                 <div style="display:flex;gap:.55rem;">
                   <button type="button" class="wg-btn wg-btn-primary" id="verifyOtpBtn" style="flex:1;">Unlock My Servers →</button>
@@ -400,6 +400,7 @@
     let me = { authenticated: false };
     let activeTab = 'overview';
     let otpUserId = '';
+    let otpSessionToken = '';
     let loginMode = 'userid';
 
     // Human verification state
@@ -1027,6 +1028,9 @@
       resetHumanVerification(true);
       dvToken = data.verifyToken;
       dvExpiresAt = Date.now() + (data.expiresInSec || 300) * 1000;
+      if (data.botId && /^\d{17,20}$/.test(String(data.botId))) {
+        document.getElementById('dvBotDmLink').href = `https://discord.com/users/${data.botId}`;
+      }
       document.getElementById('dvPrefixCmd').textContent = data.commandHint;
       document.getElementById('dvDmCmd').textContent = data.dmHint;
       document.getElementById('discordBotVerifyStart').style.display = 'none';
@@ -1078,6 +1082,7 @@
       }
       resetHumanVerification(true);
       otpUserId = d.userId;
+      otpSessionToken = d.otpToken || '';
       document.getElementById('otpStep1').style.display = 'none';
       document.getElementById('otpStep2').style.display = 'flex';
       document.getElementById('otpSentMsg').textContent = d.message;
@@ -1089,7 +1094,7 @@
       const r = await fetch('/api/dashboard/auth/verify-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: otpUserId, code })
+        body: JSON.stringify({ userId: otpUserId, code, otpToken: otpSessionToken })
       });
       const d = await r.json();
       if (!r.ok) {

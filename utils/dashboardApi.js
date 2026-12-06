@@ -23,10 +23,20 @@ const ASSETS_DIR = path.join(REPO_ROOT, 'assets');
 const REGISTRY_FILE = path.join(REPO_ROOT, 'kiki all cmd', 'commands_registry.json');
 
 const DASH_COOKIE_NAME = 'kiki_dash_sess';
-const OTP_CHALLENGES = new Map(); // userId -> { codeHash, expiresAt, attempts, discordTag, avatarUrl }
+const OTP_CHALLENGES = new Map(); // userId -> { codeHash, nonce, ipHash, expiresAt, attempts, discordTag, avatarUrl }
+const OTP_COOLDOWNS = new Map();  // userId -> { lastSentAt, sentCount, windowResetAt, lockedUntil }
 const DISCORD_VERIFY_CHALLENGES = new Map(); // verifyToken -> { code, numericCode, ipHash, expiresAt, verifiedUser }
 const DISCORD_VERIFY_CODES = new Map();      // code -> verifyToken
 const CONSUMED_OAUTH_NONCES = new Map();     // nonce -> expiresAt
+
+const OTP_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function generateStrongOtp(len = 8) {
+  let out = '';
+  for (let i = 0; i < len; i++) {
+    out += OTP_ALPHABET[crypto.randomInt(0, OTP_ALPHABET.length)];
+  }
+  return out;
+}
 
 const MAX_CHALLENGE_MAP = 1000;
 const STATIC_CACHE = new Map(); // filePath -> { raw, gzip, loadedAt }
@@ -245,8 +255,10 @@ function serveFileWithType(res, filePath, contentType, cacheHeader = 'public, ma
     'Content-Type': contentType,
     'Cache-Control': cacheHeader,
     'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
     'Content-Length': String(payload.length),
     ...extraHeaders
   };
@@ -624,6 +636,10 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'public, max-age=5',
       'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+      'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+      'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
       'Content-Length': String(out.length)
     };
     if (useGzip) {
@@ -671,6 +687,10 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'public, max-age=30',
         'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+        'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+        'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
         'Content-Length': String(out.length)
       };
       if (useGzip) {
@@ -714,22 +734,16 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       if (isRateLimited(`dashRead:${ip}`, 45, 60000)) {
         return sendJson(res, 429, { error: 'Too many requests. Please wait a moment.' }), true;
       }
+      if (!session) {
+        return sendJson(res, 200, {
+          authenticated: false,
+          humanVerifyRequired: true
+        }), true;
+      }
       const hasOAuthCodeFlow = hasDashboardOAuth(client);
       const botId = getOAuthClientId(client);
       const inviteUrl = KIKI.getBotInviteUrl(botId);
       const oauthRedirectUri = `${DevAccess.getDashboardBaseUrl(req)}/api/dashboard/auth/oauth/callback`;
-      if (!session) {
-        return sendJson(res, 200, {
-          authenticated: false,
-          hasOAuth: Boolean(botId),
-          oauthMode: hasOAuthCodeFlow ? 'code' : 'portal',
-          oauthRedirectUri,
-          humanVerifyRequired: true,
-          botId,
-          prefix: config.PREFIX || '&',
-          inviteUrl
-        }), true;
-      }
       const accessibleGuilds = await getAccessibleGuildsForUser(client, session.discordId);
       return sendJson(res, 200, {
         authenticated: true,
@@ -1036,7 +1050,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
 
     // ── Option B: Login with User ID / Username (Bot DM OTP) ──────────────
     if (method === 'POST' && pathname === '/api/dashboard/auth/send-otp') {
-      if (isRateLimited(`sendOtp:${ip}`, 10, 60000)) {
+      if (isRateLimited(`sendOtp:${ip}`, 6, 60000)) {
         return sendJson(res, 429, { error: 'Too many requests. Please wait a minute.' }), true;
       }
       const body = await readJsonBody(req);
@@ -1054,74 +1068,146 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         }), true;
       }
 
+      const nowOtp = Date.now();
+      let cd = OTP_COOLDOWNS.get(user.id);
+      if (cd?.lockedUntil && nowOtp < cd.lockedUntil) {
+        const minsLeft = Math.max(1, Math.ceil((cd.lockedUntil - nowOtp) / 60000));
+        return sendJson(res, 429, { error: `Too many failed OTP attempts for this account. Try again in ${minsLeft} minute(s).` }), true;
+      }
+      if (cd?.lastSentAt && (nowOtp - cd.lastSentAt) < 60_000) {
+        const waitSec = Math.max(1, Math.ceil((60_000 - (nowOtp - cd.lastSentAt)) / 1000));
+        return sendJson(res, 429, { error: `Please wait ${waitSec}s before requesting another OTP.` }), true;
+      }
+      if (!cd || nowOtp > cd.windowResetAt) {
+        evictMapToCap(OTP_COOLDOWNS, MAX_CHALLENGE_MAP);
+        cd = { lastSentAt: 0, sentCount: 0, windowResetAt: nowOtp + 15 * 60_000, lockedUntil: 0 };
+      }
+      if (cd.sentCount >= 3) {
+        return sendJson(res, 429, { error: 'Maximum OTP send limit reached for this account. Please wait 15 minutes.' }), true;
+      }
+
       const accessible = await getAccessibleGuildsForUser(client, user.id);
       if (accessible.length === 0) {
         HumanVerify.verifyAndUseHumanToken(body.humanToken, ip, { consume: true, exhaust: true });
         return sendJson(res, 403, { error: 'Aap aise kisi server me joined nahi hain jisme aap Owner hon ya aapne KIKI bot add kiya ho.' }), true;
       }
 
-      const code = DevSecrets.generateOtp();
+      const code = generateStrongOtp(8);
+      const otpNonce = crypto.randomBytes(12).toString('hex');
+      const otpExpiresAt = nowOtp + 3 * 60 * 1000;
       const avatarUrl = typeof user.displayAvatarURL === 'function'
         ? user.displayAvatarURL({ size: 128, extension: 'png' })
         : '';
-      const nowOtp = Date.now();
       for (const [k, rec] of OTP_CHALLENGES.entries()) {
         if (!rec || nowOtp > rec.expiresAt) OTP_CHALLENGES.delete(k);
       }
       evictMapToCap(OTP_CHALLENGES, MAX_CHALLENGE_MAP);
       OTP_CHALLENGES.set(user.id, {
         codeHash: DevSecrets.hashToken(`${user.id}:${code}`),
-        expiresAt: nowOtp + 10 * 60 * 1000,
+        nonce: otpNonce,
+        ipHash: DevSecrets.hashToken(String(ip || 'unknown')),
+        expiresAt: otpExpiresAt,
         attempts: 0,
         discordTag: user.tag || user.username,
         avatarUrl
       });
+
+      cd.lastSentAt = nowOtp;
+      cd.sentCount += 1;
+      OTP_COOLDOWNS.set(user.id, cd);
 
       try {
         await user.send({
           content:
             `🔮 **KIKI Dashboard Verification Code**\n` +
             `Your one-time login code is: **\`${code}\`**\n` +
-            `*(Expires in 10 minutes • Your Owned/Added Servers: ${accessible.length})*`
+            `*(Expires in 3 minutes • Your Owned/Added Servers: ${accessible.length})*`
         });
       } catch (e) {
+        OTP_CHALLENGES.delete(user.id);
         return sendJson(res, 400, { error: 'Aapke Discord DMs band (closed) hain! Server privacy settings me DMs allow karein ya "Verify Discord Account" tab use karein.' }), true;
       }
 
       // Consume the human pass cleanly once OTP is dispatched
       HumanVerify.verifyAndUseHumanToken(body.humanToken, ip, { consume: true, exhaust: true });
 
+      const otpToken = DevSecrets.signPayload(
+        Buffer.from(JSON.stringify({ uid: user.id, nonce: otpNonce, exp: otpExpiresAt })).toString('base64url')
+      );
+
       return sendJson(res, 200, {
         success: true,
         userId: user.id,
+        otpToken,
         discordTag: user.tag || user.username,
-        message: `Verification code sent to ${user.tag || user.username} via Discord DM!`
+        message: `8-character verification code sent to ${user.tag || user.username} via Discord DM (valid 3 min)!`
       }), true;
     }
 
     if (method === 'POST' && pathname === '/api/dashboard/auth/verify-otp') {
-      if (isRateLimited(`verifyOtp:${ip}`, 12, 60000)) {
-        return sendJson(res, 429, { error: 'Too many attempts. Wait a minute.' }), true;
+      if (isRateLimited(`verifyOtpIp:${ip}`, 5, 60000)) {
+        return sendJson(res, 429, { error: 'Too many OTP attempts from this network. Wait a minute.' }), true;
       }
       const body = await readJsonBody(req);
       const userId = String(body.userId || '').trim();
-      const code = String(body.code || '').trim();
+      const code = String(body.code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const otpToken = String(body.otpToken || '').trim();
+
+      if (!/^\d{17,20}$/.test(userId)) {
+        return sendJson(res, 400, { error: 'Invalid user identifier.' }), true;
+      }
+
+      const nowVerify = Date.now();
+      const cd = OTP_COOLDOWNS.get(userId);
+      if (cd?.lockedUntil && nowVerify < cd.lockedUntil) {
+        const minsLeft = Math.max(1, Math.ceil((cd.lockedUntil - nowVerify) / 60000));
+        return sendJson(res, 429, { error: `OTP locked due to failed attempts. Wait ${minsLeft} minute(s).` }), true;
+      }
+
+      if (isRateLimited(`verifyOtpUser:${userId}`, 4, 5 * 60_000)) {
+        return sendJson(res, 429, { error: 'Too many OTP verification attempts for this user. Wait 5 minutes.' }), true;
+      }
+
+      // Require server-signed otpToken issued by /send-otp (prevents blind verify-otp probing)
+      const tokenPayloadB64 = DevSecrets.verifySignedPayload(otpToken);
+      if (!tokenPayloadB64) {
+        return sendJson(res, 403, { error: 'Missing or invalid OTP session token. Request a fresh OTP.' }), true;
+      }
+      let tokenData = null;
+      try {
+        tokenData = JSON.parse(Buffer.from(tokenPayloadB64, 'base64url').toString('utf8'));
+      } catch {
+        return sendJson(res, 403, { error: 'Malformed OTP session token.' }), true;
+      }
+      if (String(tokenData?.uid) !== userId || !tokenData?.nonce || nowVerify > Number(tokenData?.exp || 0)) {
+        return sendJson(res, 401, { error: 'OTP session expired or mismatched. Request a new code.' }), true;
+      }
+
       const rec = OTP_CHALLENGES.get(userId);
-      if (!rec || Date.now() > rec.expiresAt) {
+      if (!rec || nowVerify > rec.expiresAt || !DevSecrets.safeEqual(rec.nonce, tokenData.nonce)) {
         OTP_CHALLENGES.delete(userId);
         return sendJson(res, 401, { error: 'OTP expired or invalid. Request a new code.' }), true;
       }
-      rec.attempts++;
-      if (rec.attempts > 5) {
-        OTP_CHALLENGES.delete(userId);
-        return sendJson(res, 429, { error: 'Too many wrong attempts. Request a new code.' }), true;
+      if (rec.ipHash && rec.ipHash !== DevSecrets.hashToken(String(ip || 'unknown'))) {
+        return sendJson(res, 403, { error: 'Network changed during OTP verification. Request a new code.' }), true;
       }
+
+      rec.attempts++;
       const expected = DevSecrets.hashToken(`${userId}:${code}`);
-      if (!DevSecrets.safeEqual(rec.codeHash, expected)) {
-        return sendJson(res, 401, { error: 'Galat verification code!' }), true;
+      if (!code || !DevSecrets.safeEqual(rec.codeHash, expected)) {
+        if (rec.attempts >= 3) {
+          OTP_CHALLENGES.delete(userId);
+          evictMapToCap(OTP_COOLDOWNS, MAX_CHALLENGE_MAP);
+          const curCd = OTP_COOLDOWNS.get(userId) || { lastSentAt: nowVerify, sentCount: 1, windowResetAt: nowVerify + 15 * 60_000, lockedUntil: 0 };
+          curCd.lockedUntil = nowVerify + 15 * 60_000;
+          OTP_COOLDOWNS.set(userId, curCd);
+          return sendJson(res, 429, { error: '3 wrong OTP attempts. Account OTP locked for 15 minutes.' }), true;
+        }
+        return sendJson(res, 401, { error: `Galat verification code! (${3 - rec.attempts} attempt(s) left)` }), true;
       }
 
       OTP_CHALLENGES.delete(userId);
+      OTP_COOLDOWNS.delete(userId);
       const sess = createDashSession(userId, rec.discordTag, rec.avatarUrl || '');
       const accessible = await getAccessibleGuildsForUser(client, userId);
 
