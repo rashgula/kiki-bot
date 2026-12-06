@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const axios = require('axios');
 const { PermissionsBitField, ChannelType, AuditLogEvent } = require('discord.js');
 const KIKI = require('./kiki.js');
@@ -14,6 +15,7 @@ const DevSecrets = require('./devSecrets.js');
 const CloudSync = require('./cloudSync.js');
 const MusicEngine = require('./musicEngine.js');
 const HumanVerify = require('./humanVerify.js');
+const DdosShield = require('./ddosShield.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const PUBLIC_DIR = path.join(REPO_ROOT, 'public');
@@ -25,6 +27,37 @@ const OTP_CHALLENGES = new Map(); // userId -> { codeHash, expiresAt, attempts, 
 const DISCORD_VERIFY_CHALLENGES = new Map(); // verifyToken -> { code, numericCode, ipHash, expiresAt, verifiedUser }
 const DISCORD_VERIFY_CODES = new Map();      // code -> verifyToken
 const CONSUMED_OAUTH_NONCES = new Map();     // nonce -> expiresAt
+
+const MAX_CHALLENGE_MAP = 1000;
+const STATIC_CACHE = new Map(); // filePath -> { raw, gzip, loadedAt }
+let cachedStatsEntry = null;
+let cachedPublicCommandsEntry = null;
+
+function evictMapToCap(map, cap) {
+  while (map.size >= cap) {
+    const first = map.keys().next().value;
+    if (first === undefined) break;
+    map.delete(first);
+  }
+}
+
+function getCachedFileEntry(filePath, compress = false) {
+  const now = Date.now();
+  const cached = STATIC_CACHE.get(filePath);
+  if (cached && (now - cached.loadedAt) < 30_000) {
+    return cached;
+  }
+  if (!fs.existsSync(filePath)) return null;
+  const raw = fs.readFileSync(filePath);
+  const gzip = compress ? zlib.gzipSync(raw, { level: 6 }) : null;
+  const entry = { raw, gzip, loadedAt: now };
+  STATIC_CACHE.set(filePath, entry);
+  return entry;
+}
+
+function acceptsGzip(req) {
+  return String(req?.headers?.['accept-encoding'] || '').toLowerCase().includes('gzip');
+}
 
 function consumeOAuthNonce(nonce, ts) {
   if (!nonce || !ts || Date.now() - Number(ts) > 10 * 60 * 1000) return false;
@@ -202,15 +235,27 @@ function getPublicStats(client, req = null) {
   };
 }
 
-function serveFileWithType(res, filePath, contentType, cacheHeader = 'public, max-age=3600') {
-  if (!fs.existsSync(filePath)) return false;
-  const data = fs.readFileSync(filePath);
-  res.writeHead(200, {
+function serveFileWithType(res, filePath, contentType, cacheHeader = 'public, max-age=3600', req = null, extraHeaders = {}) {
+  const isText = contentType.startsWith('text/') || contentType.includes('javascript') || contentType.includes('json');
+  const entry = getCachedFileEntry(filePath, isText);
+  if (!entry) return false;
+  const useGzip = Boolean(isText && entry.gzip && acceptsGzip(req));
+  const payload = useGzip ? entry.gzip : entry.raw;
+  const headers = {
     'Content-Type': contentType,
     'Cache-Control': cacheHeader,
-    'X-Content-Type-Options': 'nosniff'
-  });
-  res.end(data);
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'Content-Length': String(payload.length),
+    ...extraHeaders
+  };
+  if (useGzip) {
+    headers['Content-Encoding'] = 'gzip';
+    headers['Vary'] = 'Accept-Encoding';
+  }
+  res.writeHead(200, headers);
+  res.end((req?.method || 'GET').toUpperCase() === 'HEAD' ? undefined : payload);
   return true;
 }
 
@@ -350,6 +395,10 @@ async function resolveGuildAdder(guild, client) {
   } catch {}
 
   auditAdderCache.set(guild.id, { adderId, checkedAt: Date.now() });
+  if (auditAdderCache.size > 1000) {
+    const first = auditAdderCache.keys().next().value;
+    if (first !== undefined) auditAdderCache.delete(first);
+  }
   return adderId;
 }
 
@@ -522,14 +571,15 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
   const { sendJson, readJsonBody, parseCookies, isRateLimited, ip } = helpers;
 
   // ── 1. Static Assets (Logo, Banner, Favicon, Stylesheet) ────────
-  if (method === 'GET' && (pathname === '/assets/kiki-avatar.png' || pathname === '/favicon.png' || pathname === '/favicon.ico')) {
-    if (serveFileWithType(res, path.join(ASSETS_DIR, 'kiki-avatar.png'), 'image/png', 'public, max-age=300, must-revalidate')) return true;
+  const isGetOrHead = method === 'GET' || method === 'HEAD';
+  if (isGetOrHead && (pathname === '/assets/kiki-avatar.png' || pathname === '/favicon.png' || pathname === '/favicon.ico')) {
+    if (serveFileWithType(res, path.join(ASSETS_DIR, 'kiki-avatar.png'), 'image/png', 'public, max-age=600, must-revalidate', req)) return true;
   }
-  if (method === 'GET' && pathname === '/assets/kiki-banner.png') {
-    if (serveFileWithType(res, path.join(ASSETS_DIR, 'kiki-banner.png'), 'image/png', 'public, max-age=300, must-revalidate')) return true;
+  if (isGetOrHead && pathname === '/assets/kiki-banner.png') {
+    if (serveFileWithType(res, path.join(ASSETS_DIR, 'kiki-banner.png'), 'image/png', 'public, max-age=600, must-revalidate', req)) return true;
   }
-  if (method === 'GET' && pathname === '/styles/kiki.css') {
-    if (serveFileWithType(res, path.join(PUBLIC_DIR, 'waguri-kiki.css'), 'text/css; charset=utf-8', 'public, max-age=300, must-revalidate')) return true;
+  if (isGetOrHead && pathname === '/styles/kiki.css') {
+    if (serveFileWithType(res, path.join(PUBLIC_DIR, 'waguri-kiki.css'), 'text/css; charset=utf-8', 'public, max-age=600, must-revalidate', req)) return true;
   }
 
   // ── 2. Public Website Pages ─────────────────────────────────────
@@ -547,30 +597,91 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     '/terms': 'legal.html'
   };
 
-  if (method === 'GET' && pageMap[pathname]) {
+  if (isGetOrHead && pageMap[pathname]) {
     const filePath = path.join(PUBLIC_DIR, pageMap[pathname]);
-    if (fs.existsSync(filePath)) {
-      const html = fs.readFileSync(filePath, 'utf8');
-      res.writeHead(200, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-cache',
-        'X-Content-Type-Options': 'nosniff'
-      });
-      res.end(html);
+    const isDashPage = pageMap[pathname] === 'dashboard.html';
+    const pageHeaders = {
+      'X-Frame-Options': 'DENY',
+      'Cross-Origin-Opener-Policy': isDashPage ? 'same-origin-allow-popups' : 'same-origin'
+    };
+    if (serveFileWithType(res, filePath, 'text/html; charset=utf-8', 'no-cache', req, pageHeaders)) {
       return true;
     }
   }
 
-  // ── 3. Public Read-Only APIs ────────────────────────────────────
-  if (method === 'GET' && pathname === '/api/public/stats') {
-    return sendJson(res, 200, getPublicStats(client, req)), true;
+  // ── 3. Public Read-Only APIs (Cached against Flood) ─────────────
+  if (isGetOrHead && pathname === '/api/public/stats') {
+    const now = Date.now();
+    if (!cachedStatsEntry || (now - cachedStatsEntry.at) > 5000) {
+      const statsObj = getPublicStats(client, req);
+      const raw = Buffer.from(JSON.stringify(statsObj), 'utf8');
+      cachedStatsEntry = { at: now, raw, gzip: zlib.gzipSync(raw, { level: 4 }) };
+    }
+    const useGzip = acceptsGzip(req);
+    const out = useGzip ? cachedStatsEntry.gzip : cachedStatsEntry.raw;
+    const hdrs = {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'public, max-age=5',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Length': String(out.length)
+    };
+    if (useGzip) {
+      hdrs['Content-Encoding'] = 'gzip';
+      hdrs['Vary'] = 'Accept-Encoding';
+    }
+    res.writeHead(200, hdrs);
+    res.end(method === 'HEAD' ? undefined : out);
+    return true;
   }
 
-  if (method === 'GET' && pathname === '/api/public/commands') {
-    const all = getAllPublicCommands(client);
-    const q = (reqUrl.searchParams.get('q') || '').trim().toLowerCase();
-    const cat = (reqUrl.searchParams.get('category') || 'all').trim().toLowerCase();
+  if (isGetOrHead && pathname === '/api/public/commands') {
+    const q = (reqUrl.searchParams.get('q') || '').trim().toLowerCase().slice(0, 64);
+    const cat = (reqUrl.searchParams.get('category') || 'all').trim().toLowerCase().slice(0, 32);
 
+    if (q && DdosShield.isSurgeActive() && isRateLimited(`cmdSearch:${ip}`, 12, 60000)) {
+      return sendJson(res, 429, { error: 'Search temporarily rate-limited due to high traffic. Please wait a moment.' }), true;
+    }
+
+    const now = Date.now();
+    if (!cachedPublicCommandsEntry || (now - cachedPublicCommandsEntry.at) > 30_000) {
+      const all = getAllPublicCommands(client);
+      const categories = getCategoryCounts(all);
+      const fullPayload = {
+        total: all.length,
+        filteredTotal: all.length,
+        prefix: config.PREFIX || '&',
+        categories,
+        commands: all
+      };
+      const raw = Buffer.from(JSON.stringify(fullPayload), 'utf8');
+      cachedPublicCommandsEntry = {
+        at: now,
+        all,
+        categories,
+        raw,
+        gzip: zlib.gzipSync(raw, { level: 5 })
+      };
+    }
+
+    if (!q && (!cat || cat === 'all')) {
+      const useGzip = acceptsGzip(req);
+      const out = useGzip ? cachedPublicCommandsEntry.gzip : cachedPublicCommandsEntry.raw;
+      const hdrs = {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'public, max-age=30',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Length': String(out.length)
+      };
+      if (useGzip) {
+        hdrs['Content-Encoding'] = 'gzip';
+        hdrs['Vary'] = 'Accept-Encoding';
+      }
+      res.writeHead(200, hdrs);
+      res.end(method === 'HEAD' ? undefined : out);
+      return true;
+    }
+
+    const all = cachedPublicCommandsEntry.all;
     let filtered = all;
     if (cat && cat !== 'all') {
       filtered = filtered.filter(c => c.category.toLowerCase() === cat);
@@ -588,7 +699,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       total: all.length,
       filteredTotal: filtered.length,
       prefix: config.PREFIX || '&',
-      categories: getCategoryCounts(all),
+      categories: cachedPublicCommandsEntry.categories,
       commands: filtered
     }), true;
   }
@@ -599,6 +710,9 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     const session = verifyDashSession(cookies[DASH_COOKIE_NAME]);
 
     if (method === 'GET' && pathname === '/api/dashboard/me') {
+      if (isRateLimited(`dashRead:${ip}`, 45, 60000)) {
+        return sendJson(res, 429, { error: 'Too many requests. Please wait a moment.' }), true;
+      }
       const hasOAuthCodeFlow = hasDashboardOAuth(client);
       const botId = getOAuthClientId(client);
       const inviteUrl = KIKI.getBotInviteUrl(botId);
@@ -636,6 +750,9 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
 
     // Authenticated user's own servers (strictly filtered: joined + owner/bot-adder only)
     if (method === 'GET' && pathname === '/api/dashboard/guilds') {
+      if (isRateLimited(`dashRead:${ip}`, 45, 60000)) {
+        return sendJson(res, 429, { error: 'Too many requests. Please wait a moment.' }), true;
+      }
       if (!session) {
         return sendJson(res, 401, { error: 'Connect Discord first to view your servers.' }), true;
       }
@@ -645,7 +762,8 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
 
     // ── Human Verification Endpoints (PNG Puzzle Slider & Security Code) ──
     if (method === 'GET' && pathname === '/api/dashboard/auth/human/challenge') {
-      if (isRateLimited(ip, 50, 60000)) {
+      const challengeLimit = DdosShield.isSurgeActive() ? 10 : 25;
+      if (isRateLimited(`humanChallenge:${ip}`, challengeLimit, 60000)) {
         return sendJson(res, 429, { error: 'Too many verification requests. Wait a moment.' }), true;
       }
       const mode = reqUrl.searchParams.get('mode') || 'slider';
@@ -653,7 +771,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     }
 
     if (method === 'POST' && pathname === '/api/dashboard/auth/human/verify') {
-      if (isRateLimited(ip, 45, 60000)) {
+      if (isRateLimited(`humanVerify:${ip}`, 25, 60000)) {
         return sendJson(res, 429, { error: 'Too many attempts. Wait a minute.' }), true;
       }
       const body = await readJsonBody(req);
@@ -670,7 +788,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
 
     // ── Option A: Login / Verify via Discord Account (&verify code or OAuth2) ──
     if (method === 'POST' && pathname === '/api/dashboard/auth/discord-verify/start') {
-      if (isRateLimited(ip, 15, 60000)) {
+      if (isRateLimited(`verifyStart:${ip}`, 10, 60000)) {
         return sendJson(res, 429, { error: 'Too many verification requests. Please wait a minute.' }), true;
       }
       const body = await readJsonBody(req);
@@ -680,6 +798,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       }
 
       pruneDiscordVerifyChallenges();
+      evictMapToCap(DISCORD_VERIFY_CHALLENGES, MAX_CHALLENGE_MAP);
       const numericCode = String(crypto.randomInt(100000, 999999));
       const code = `KIKI-${numericCode}`;
       const verifyToken = DevSecrets.generateToken(24);
@@ -710,6 +829,9 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     }
 
     if (method === 'GET' && pathname === '/api/dashboard/auth/discord-verify/status') {
+      if (isRateLimited(`verifyStatus:${ip}`, 40, 60000)) {
+        return sendJson(res, 429, { error: 'Too many polling requests. Please wait a moment.' }), true;
+      }
       pruneDiscordVerifyChallenges();
       const verifyToken = reqUrl.searchParams.get('token') || '';
       const rec = DISCORD_VERIFY_CHALLENGES.get(verifyToken);
@@ -743,6 +865,9 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
 
     // Discord OAuth2 Portal flow for Dashboard (Authorization Code when secret set, or Portal Token verified via /oauth2/@me)
     if (method === 'GET' && pathname === '/api/dashboard/auth/oauth/url') {
+      if (isRateLimited(`oauthUrl:${ip}`, 20, 60000)) {
+        return sendJson(res, 429, { error: 'Too many authorization requests. Please wait a minute.' }), true;
+      }
       const humanToken = reqUrl.searchParams.get('humanToken') || '';
       const hv = HumanVerify.verifyAndUseHumanToken(humanToken, ip, { consume: true, exhaust: true });
       if (!hv.valid) {
@@ -855,7 +980,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     }
 
     if (method === 'POST' && pathname === '/api/dashboard/auth/oauth/complete') {
-      if (isRateLimited(ip, 25, 60000)) {
+      if (isRateLimited(`oauthComplete:${ip}`, 15, 60000)) {
         return sendJson(res, 429, { error: 'Too many requests. Please wait a minute.' }), true;
       }
       const body = await readJsonBody(req);
@@ -910,7 +1035,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
 
     // ── Option B: Login with User ID / Username (Bot DM OTP) ──────────────
     if (method === 'POST' && pathname === '/api/dashboard/auth/send-otp') {
-      if (isRateLimited(ip, 15, 60000)) {
+      if (isRateLimited(`sendOtp:${ip}`, 10, 60000)) {
         return sendJson(res, 429, { error: 'Too many requests. Please wait a minute.' }), true;
       }
       const body = await readJsonBody(req);
@@ -938,9 +1063,14 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       const avatarUrl = typeof user.displayAvatarURL === 'function'
         ? user.displayAvatarURL({ size: 128, extension: 'png' })
         : '';
+      const nowOtp = Date.now();
+      for (const [k, rec] of OTP_CHALLENGES.entries()) {
+        if (!rec || nowOtp > rec.expiresAt) OTP_CHALLENGES.delete(k);
+      }
+      evictMapToCap(OTP_CHALLENGES, MAX_CHALLENGE_MAP);
       OTP_CHALLENGES.set(user.id, {
         codeHash: DevSecrets.hashToken(`${user.id}:${code}`),
-        expiresAt: Date.now() + 10 * 60 * 1000,
+        expiresAt: nowOtp + 10 * 60 * 1000,
         attempts: 0,
         discordTag: user.tag || user.username,
         avatarUrl
@@ -969,7 +1099,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     }
 
     if (method === 'POST' && pathname === '/api/dashboard/auth/verify-otp') {
-      if (isRateLimited(ip, 20, 60000)) {
+      if (isRateLimited(`verifyOtp:${ip}`, 12, 60000)) {
         return sendJson(res, 429, { error: 'Too many attempts. Wait a minute.' }), true;
       }
       const body = await readJsonBody(req);
@@ -1161,20 +1291,22 @@ async function syncBotProfileBio(client) {
     await client.application.fetch().catch(() => {});
     const baseUrl = DevAccess.getDashboardBaseUrl();
     const isPublicUrl = Boolean(baseUrl && !/localhost|127\.0\.0\.1/i.test(baseUrl));
-    const dashboardLine = isPublicUrl
-      ? `﹒ 🌐 ${baseUrl}/dashboard`
-      : `﹒ 🌐 Type &dashboard for Website & Panel`;
+    const dashboardBase = isPublicUrl
+      ? baseUrl.replace(/\/+$/, '')
+      : String(config.PUBLIC_DASHBOARD_URL || 'https://kiki-bot-dashboard.pages.dev').replace(/\/+$/, '');
+    const dashboardUrl = `${dashboardBase}/dashboard`;
+    const dashboardLine = `﹒  [KIKI MANAGEMENT](${dashboardUrl})`;
 
     const description =
-      `✦  K I K I  •  v${config.BOT_VERSION || '2.2'}\n` +
-      `Aesthetic Security, Music & Utility Engine\n\n` +
-      `﹒ 🛡️ Anti-Nuke Fortress (16 Shields)\n` +
-      `﹒ 🎵 Hi-Fi Music & Voice Master Rooms\n` +
-      `${dashboardLine}`;
+      `✦  K I K I  •  v${config.BOT_VERSION || '2.2'}\n\n` +
+      `Security, Music & Utility Engine\n\n` +
+      `${dashboardLine}\n` +
+      `﹒  Anti-Nuke Fortress (16 Shields)\n` +
+      `﹒  Hi-Fi Music & Voice Master Rooms`;
 
     // Edit description cleanly (avoid combining customInstallURL + installParams which Discord API rejects)
     await client.application.edit({ description });
-    return { updated: true, description, dashboardUrl: isPublicUrl ? `${baseUrl}/dashboard` : null };
+    return { updated: true, description, dashboardUrl };
   } catch (err) {
     return { updated: false, error: err.message };
   }

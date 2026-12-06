@@ -4,15 +4,23 @@
 const crypto = require('crypto');
 
 let runtimeEphemeralSalt = null;
+let cachedMasterKey = null;
+let cachedMasterSource = null;
 
 function getMasterKey() {
   const explicit = process.env.DEV_MASTER_SECRET || process.env.SESSION_SECRET;
   const fallbackMaterial = process.env.TOKEN || process.env.DISCORD_TOKEN || process.env.BOT_TOKEN || '';
   if (explicit && explicit.length >= 16) {
-    return crypto.createHash('sha256').update(`kiki-dev-master:${explicit}`).digest();
+    if (cachedMasterKey && cachedMasterSource === `exp:${explicit}`) return cachedMasterKey;
+    cachedMasterSource = `exp:${explicit}`;
+    cachedMasterKey = crypto.createHash('sha256').update(`kiki-dev-master:${explicit}`).digest();
+    return cachedMasterKey;
   }
   if (fallbackMaterial) {
-    return crypto.scryptSync(fallbackMaterial, 'kiki-trusted-dev-vault-v1', 32);
+    if (cachedMasterKey && cachedMasterSource === `fb:${fallbackMaterial}`) return cachedMasterKey;
+    cachedMasterSource = `fb:${fallbackMaterial}`;
+    cachedMasterKey = crypto.scryptSync(fallbackMaterial, 'kiki-trusted-dev-vault-v1', 32);
+    return cachedMasterKey;
   }
   if (!runtimeEphemeralSalt) {
     runtimeEphemeralSalt = crypto.randomBytes(32);

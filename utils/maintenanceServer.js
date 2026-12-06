@@ -17,27 +17,23 @@ const GitHubIntegration = require('./githubIntegration.js');
 const RailwayIntegration = require('./railwayIntegration.js');
 const ActivityLogger = require('./activityLogger.js');
 const DashboardApi = require('./dashboardApi.js');
+const DdosShield = require('./ddosShield.js');
 
 const COOKIE_NAME = 'kiki_dev_sess';
-const RATE_BUCKET = new Map();
+const isRateLimited = DdosShield.isRateLimited;
+const getClientIp = DdosShield.getClientIp;
 
-function isRateLimited(ip, limit = 25, windowMs = 60000) {
+let cachedDevPortalHtml = null;
+let cachedDevPortalAt = 0;
+
+function getDevPortalHtml() {
   const now = Date.now();
-  const key = String(ip || 'unknown');
-  const rec = RATE_BUCKET.get(key) || { count: 0, resetAt: now + windowMs };
-  if (now > rec.resetAt) {
-    rec.count = 0;
-    rec.resetAt = now + windowMs;
-  }
-  rec.count++;
-  RATE_BUCKET.set(key, rec);
-  return rec.count > limit;
-}
-
-function getClientIp(req) {
-  const fwd = req.headers['x-forwarded-for'];
-  if (fwd) return String(fwd).split(',')[0].trim();
-  return req.socket?.remoteAddress || '127.0.0.1';
+  if (cachedDevPortalHtml && (now - cachedDevPortalAt) < 30_000) return cachedDevPortalHtml;
+  const htmlPath = path.join(__dirname, '..', 'public', 'dev-portal.html');
+  if (!fs.existsSync(htmlPath)) return null;
+  cachedDevPortalHtml = fs.readFileSync(htmlPath, 'utf8');
+  cachedDevPortalAt = now;
+  return cachedDevPortalHtml;
 }
 
 function parseCookies(req) {
@@ -54,15 +50,30 @@ function parseCookies(req) {
   return out;
 }
 
-function readJsonBody(req, maxBytes = 1024 * 1024) {
+function readJsonBody(req, maxBytes = 128 * 1024, timeoutMs = 5000) {
   return new Promise((resolve, reject) => {
     let total = 0;
+    let settled = false;
     const chunks = [];
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      req.destroy();
+      reject(new Error('Request body timeout'));
+    }, timeoutMs);
+
+    const finish = (fn, val) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(val);
+    };
+
     req.on('data', chunk => {
       total += chunk.length;
       if (total > maxBytes) {
-        reject(new Error('Request payload too large'));
         req.destroy();
+        finish(reject, new Error('Request payload too large'));
         return;
       }
       chunks.push(chunk);
@@ -70,12 +81,12 @@ function readJsonBody(req, maxBytes = 1024 * 1024) {
     req.on('end', () => {
       try {
         const text = Buffer.concat(chunks).toString('utf8').trim();
-        resolve(text ? JSON.parse(text) : {});
+        finish(resolve, text ? JSON.parse(text) : {});
       } catch {
-        reject(new Error('Invalid JSON body'));
+        finish(reject, new Error('Invalid JSON body'));
       }
     });
-    req.on('error', reject);
+    req.on('error', err => finish(reject, err));
   });
 }
 
@@ -86,6 +97,9 @@ function sendJson(res, status, data, extraHeaders = {}) {
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'X-Robots-Tag': 'noindex, nofollow',
     ...extraHeaders
   });
   res.end(body);
@@ -175,19 +189,42 @@ async function notifyOwnerPrAndMaybeAutoDeploy(client, session, prRes, promptTex
 }
 
 async function handleRequest(req, res, client) {
-  const reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-  const pathname = reqUrl.pathname;
   const method = (req.method || 'GET').toUpperCase();
-  const ip = getClientIp(req);
+  let reqUrl;
+  try {
+    const safeHost = String(req.headers.host || 'localhost').replace(/[\r\n\s]/g, '');
+    reqUrl = new URL(req.url || '/', `http://${safeHost || 'localhost'}`);
+  } catch {
+    return sendJson(res, 400, { error: 'Malformed request URL.' });
+  }
+  const pathname = reqUrl.pathname;
+
+  // ── 0. Multi-Layer L7 DDoS, Slowloris & Scanner Shield ───────────
+  const verdict = DdosShield.inspectRequest(req, pathname, method);
+  const ip = verdict.ip;
+  if (!verdict.allowed) {
+    if (verdict.dropSocket) {
+      try { res.destroy(); } catch {}
+      return;
+    }
+    const headers = verdict.retryAfterSec ? { 'Retry-After': String(verdict.retryAfterSec) } : {};
+    return sendJson(res, verdict.status, { error: verdict.reason }, headers);
+  }
 
   // ── 1. Health Checks (Railway uptime monitor) ────────────────────
-  if (method === 'GET' && pathname === '/health') {
-    return sendJson(res, 200, {
+  if ((method === 'GET' || method === 'HEAD') && pathname === '/health') {
+    const payload = JSON.stringify({
       status: 'ok',
       bot: 'KIKI',
       ready: Boolean(client?.isReady?.()),
       uptime: Math.floor(process.uptime())
     });
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    return res.end(method === 'HEAD' ? undefined : payload);
   }
 
   // ── 1B. Public Website, Commands & Visual Dashboard ─────────────
@@ -203,22 +240,25 @@ async function handleRequest(req, res, client) {
   if (handledPublic) return;
 
   // ── 2. Private Maintenance Portal HTML (Developer UI Only) ───────
-  if (method === 'GET' && (pathname === '/dev' || pathname === '/dev/')) {
-    const htmlPath = path.join(__dirname, '..', 'public', 'dev-portal.html');
-    if (!fs.existsSync(htmlPath)) return sendJson(res, 404, { error: 'Portal UI missing' });
-    const html = fs.readFileSync(htmlPath, 'utf8');
+  if ((method === 'GET' || method === 'HEAD') && (pathname === '/dev' || pathname === '/dev/')) {
+    const html = getDevPortalHtml();
+    if (!html) return sendJson(res, 404, { error: 'Portal UI missing' });
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
       'Cache-Control': 'no-store',
       'X-Frame-Options': 'DENY',
-      'X-Content-Type-Options': 'nosniff'
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      'X-Robots-Tag': 'noindex, nofollow'
     });
-    return res.end(html);
+    return res.end(method === 'HEAD' ? undefined : html);
   }
 
   // ── 3. Invite Claim Auth Endpoints Only (Zero Owner Web Auth) ────
   if (pathname.startsWith('/api/auth/')) {
-    if (isRateLimited(ip, 30, 60000)) {
+    if (isRateLimited(`devAuth:${ip}`, 20, 60000)) {
+      DdosShield.recordStrike(ip, 1, 'Dev auth rate limit');
       return sendJson(res, 429, { error: 'Too many authentication attempts. Wait a minute.' });
     }
 
@@ -286,15 +326,20 @@ async function handleRequest(req, res, client) {
     return sendJson(res, 404, { error: 'Auth endpoint not found' });
   }
 
+  if (pathname.startsWith('/api/owner/')) {
+    return sendJson(res, 403, { error: 'Ownership controls are exclusive to Discord (&devaccess).' });
+  }
+
+  // Fast-reject unknown routes BEFORE reading dev_access.json from disk
+  if (!pathname.startsWith('/api/dev/')) {
+    return sendJson(res, 404, { error: 'Not found' });
+  }
+
   // ── 4. Protected Session Verification for /api/dev/* ──────────────
   const cookies = parseCookies(req);
   const session = DevAccess.authenticateCookie(cookies[COOKIE_NAME]);
   if (!session) {
     return sendJson(res, 401, { error: 'Authentication required. Your invite or session has expired or been revoked.' });
-  }
-
-  if (pathname.startsWith('/api/owner/')) {
-    return sendJson(res, 403, { error: 'Ownership controls are exclusive to Discord (&devaccess).' });
   }
 
   // ── 5. Maintenance Studio Endpoints (/api/dev/*) ─────────────────
@@ -540,6 +585,7 @@ module.exports = {
     ]);
     return sendJson(res, 200, {
       bot: RailwayIntegration.getBotLiveHealth(client),
+      shield: DdosShield.getShieldStats(),
       github: { connected: ghStatus.connected, repo: ghStatus.repo, mainBranch: ghStatus.mainBranch, maintenanceBranch: ghStatus.maintenanceBranch, openPullRequests: ghStatus.openPullRequests },
       railway: { configured: rwStatus.configured, service: rwStatus.serviceName, deployments: rwStatus.deployments }
     });
@@ -558,8 +604,19 @@ function attachMaintenanceServer(client) {
   const server = http.createServer((req, res) => {
     handleRequest(req, res, client).catch(err => {
       RailwayIntegration.recordRuntimeError('http-server', err);
-      sendJson(res, 500, { error: 'Internal server error' });
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: 'Internal server error' });
+      } else {
+        try { res.destroy(); } catch {}
+      }
     });
+  });
+
+  DdosShield.attachSocketGuard(server);
+
+  server.on('clientError', (err, socket) => {
+    if (err?.code === 'ECONNRESET' || !socket.writable) return;
+    socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
   });
 
   server.on('error', err => {
@@ -567,7 +624,7 @@ function attachMaintenanceServer(client) {
   });
 
   server.listen(port, () => {
-    console.log(chalk.green(`  🌐 [KIKI WEBSITE & DASHBOARD] Listening on port ${port} (/, /dashboard, /commands, /health, /dev)`));
+    console.log(chalk.green(`  🌐 [KIKI WEBSITE & DASHBOARD] Listening on port ${port} (/, /dashboard, /commands, /health, /dev) [DDoS Shield Active]`));
   });
   return server;
 }

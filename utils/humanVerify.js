@@ -15,6 +15,16 @@ const PIECE_SIZE = 36;
 // Bounded replay-prevention stores
 const USED_CHALLENGES = new Map(); // challengeId -> expiresAt
 const HUMAN_PASSES = new Map();    // passId -> { ipHash, expiresAt, uses, maxUses }
+const MAX_USED_CHALLENGES = 3000;
+const MAX_HUMAN_PASSES = 2000;
+
+function evictMapToCap(map, cap) {
+  while (map.size >= cap) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
 
 // Crisp 5x7 pixel font for backup Security Code mode (uppercase + digits, no ambiguous 0/O/1/I/L)
 const FONT_5X7 = {
@@ -453,10 +463,12 @@ function verifyChallenge({ challengeToken, answer, elapsedMs = 500, movesCount =
   }
 
   // Burn single-use challenge ID and mint server-tracked human pass token
+  evictMapToCap(USED_CHALLENGES, MAX_USED_CHALLENGES);
   USED_CHALLENGES.set(parsed.id, parsed.exp);
 
   const passId = crypto.randomBytes(12).toString('hex');
   const passExp = now + PASS_TTL_MS;
+  evictMapToCap(HUMAN_PASSES, MAX_HUMAN_PASSES);
   HUMAN_PASSES.set(passId, {
     ipHash: hashIp(ip),
     expiresAt: passExp,
