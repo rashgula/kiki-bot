@@ -1,27 +1,49 @@
-// KIKI Bot - Multi-Layer L7 DDoS, Slowloris & Flood Protection Shield
-// Zero-dependency bounded in-memory defense keeping both the Dashboard and Discord Bot online under attack.
+// KIKI Bot - High-Throughput 1K+ RPS L7 DDoS, Slowloris & Event-Loop Protection Shield
+// Zero-dependency bounded in-memory defense designed to absorb 1,000+ RPS floods while keeping Discord Bot & Dashboard online.
 
-const RATE_BUCKETS = new Map();     // key -> { count, resetAt }
-const STRIKE_TRACKER = new Map();   // ip -> { strikes, resetAt, banCount }
-const IP_BANS = new Map();          // ip -> { until, hitsWhileBanned, reason }
+const { monitorEventLoopDelay } = require('perf_hooks');
+
+const RATE_BUCKETS = new Map();       // key -> { count, resetAt }
+const STRIKE_TRACKER = new Map();     // ip -> { strikes, resetAt, banCount }
+const IP_BANS = new Map();            // ip -> { until, hitsWhileBanned, reason }
 const ACTIVE_CONNS_BY_IP = new Map(); // ip -> count
 
-const MAX_BUCKETS = 10000;
-const MAX_STRIKES = 5000;
-const MAX_BANS = 5000;
+const MAX_BUCKETS = 50_000;
+const MAX_STRIKES = 25_000;
+const MAX_BANS = 25_000;
 
-const MAX_CONNS_PER_IP = 35;
-const MAX_GLOBAL_CONNS = 800;
+const MAX_CONNS_PER_IP = 25;
+const MAX_GLOBAL_CONNS = 1500;
 const MAX_URL_LENGTH = 2048;
 
 const ALLOWED_METHODS = new Set(['GET', 'HEAD', 'POST', 'OPTIONS']);
 
 const EXPLOIT_PATH_RE = /(?:^|\/)(?:\.env(?:\.|$)|\.git(?:\/|$)|wp-admin|wp-login|wp-content|wp-includes|xmlrpc\.php|phpmyadmin|pma|adminer|boaform|cgi-bin|actuator|server-status|etc\/passwd)|\.(?:php|asp|aspx|jsp|cgi|sql|bak|old|swp)$/i;
 
+// Pre-allocated static response payloads & headers for fast flood rejection
+const FAST_429_BODY = Buffer.from('{"error":"Rate limit exceeded. Shield active."}');
+const FAST_503_BODY = Buffer.from('{"error":"Server under heavy load. Try again shortly."}');
+const FAST_404_BODY = Buffer.from('{"error":"Not found"}');
+const FAST_414_BODY = Buffer.from('{"error":"Request URI invalid or too long."}');
+const FAST_405_BODY = Buffer.from('{"error":"Method not allowed."}');
+
+const FAST_HEADERS_429 = { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '60', 'Cache-Control': 'no-store', 'Connection': 'close', 'Content-Length': String(FAST_429_BODY.length) };
+const FAST_HEADERS_503 = { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '15', 'Cache-Control': 'no-store', 'Connection': 'close', 'Content-Length': String(FAST_503_BODY.length) };
+const FAST_HEADERS_OTHER = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Connection': 'close' };
+
+// Event Loop Lag Monitor to keep Discord Gateway heartbeat healthy under flood
+let eld = null;
+let currentLagMs = 0;
+try {
+  eld = monitorEventLoopDelay({ resolution: 20 });
+  eld.enable();
+} catch {}
+
 let activeGlobalConns = 0;
 let surgeWindowStart = Date.now();
 let surgeWindowCount = 0;
 let surgeUntil = 0;
+let heavySurgeUntil = 0;
 let lastSurgeLogAt = 0;
 
 const stats = {
@@ -29,15 +51,16 @@ const stats = {
   blockedRateLimit: 0,
   blockedBan: 0,
   blockedExploit: 0,
+  blockedLoadShed: 0,
   droppedSockets: 0,
-  surgeActivations: 0
+  surgeActivations: 0,
+  heavySurgeActivations: 0
 };
 
 function normalizeIp(raw) {
   let ip = String(raw || '').trim();
   if (!ip) return 'unknown';
   if (ip.startsWith('::ffff:')) ip = ip.slice(7);
-  // Strip port on IPv4:port if present
   if (/^\d{1,3}(?:\.\d{1,3}){3}:\d+$/.test(ip)) {
     ip = ip.slice(0, ip.lastIndexOf(':'));
   }
@@ -46,29 +69,24 @@ function normalizeIp(raw) {
 }
 
 function isValidIpToken(ip) {
-  if (!ip || ip.length > 64) return false;
-  return /^[0-9a-fA-F:.]+$/.test(ip);
+  return Boolean(ip && ip.length <= 64 && /^[0-9a-fA-F:.]+$/.test(ip));
 }
 
 function getClientIp(req) {
   const headers = req?.headers || {};
-  // Trusted Cloudflare edge header when CF-Ray is present
   if (headers['cf-ray'] && headers['cf-connecting-ip']) {
     const cfIp = normalizeIp(headers['cf-connecting-ip']);
     if (isValidIpToken(cfIp)) return cfIp;
   }
-  // Railway / Envoy trusted external address header
   if (headers['x-envoy-external-address']) {
     const envoyIp = normalizeIp(headers['x-envoy-external-address']);
     if (isValidIpToken(envoyIp)) return envoyIp;
   }
-  // Reverse proxies (Railway) append the true peer IP on the right; taking index 0 is spoofable
   if (headers['x-forwarded-for']) {
-    const parts = String(headers['x-forwarded-for'])
-      .split(',')
-      .map(s => normalizeIp(s))
-      .filter(isValidIpToken);
-    if (parts.length > 0) return parts[parts.length - 1];
+    const raw = String(headers['x-forwarded-for']);
+    const lastComma = raw.lastIndexOf(',');
+    const candidate = normalizeIp(lastComma >= 0 ? raw.slice(lastComma + 1) : raw);
+    if (isValidIpToken(candidate)) return candidate;
   }
   if (headers['x-real-ip']) {
     const realIp = normalizeIp(headers['x-real-ip']);
@@ -80,8 +98,8 @@ function getClientIp(req) {
 function getSubnetKey(ip) {
   if (!ip || ip === '127.0.0.1' || ip === 'unknown') return null;
   if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)) {
-    const parts = ip.split('.');
-    return `v4:${parts[0]}.${parts[1]}.${parts[2]}`;
+    const lastDot = ip.lastIndexOf('.');
+    return lastDot > 0 ? `v4:${ip.slice(0, lastDot)}` : null;
   }
   if (ip.includes(':')) {
     const groups = ip.split(':').slice(0, 3).join(':');
@@ -91,10 +109,12 @@ function getSubnetKey(ip) {
 }
 
 function evictOldestIfFull(map, maxEntries) {
-  while (map.size >= maxEntries) {
+  let guard = 0;
+  while (map.size >= maxEntries && guard < 64) {
     const firstKey = map.keys().next().value;
     if (firstKey === undefined) break;
     map.delete(firstKey);
+    guard++;
   }
 }
 
@@ -111,11 +131,34 @@ function pruneMaps() {
   }
 }
 
-const _pruneTimer = setInterval(pruneMaps, 30 * 1000);
+const _pruneTimer = setInterval(pruneMaps, 20 * 1000);
 if (typeof _pruneTimer.unref === 'function') _pruneTimer.unref();
 
+const _lagTimer = setInterval(() => {
+  if (!eld) return;
+  try {
+    currentLagMs = Math.round((eld.percentile(95) || 0) / 1e6);
+    eld.reset();
+    if (currentLagMs >= 75) {
+      const now = Date.now();
+      if (now >= heavySurgeUntil) {
+        stats.heavySurgeActivations++;
+      }
+      heavySurgeUntil = now + 30_000;
+      surgeUntil = Math.max(surgeUntil, now + 60_000);
+    }
+  } catch {}
+}, 500);
+if (typeof _lagTimer.unref === 'function') _lagTimer.unref();
+
+function getSurgeLevel(now = Date.now()) {
+  if (now < heavySurgeUntil || currentLagMs >= 75) return 2; // 1K+ / heavy flood
+  if (now < surgeUntil) return 1;
+  return 0;
+}
+
 function isSurgeActive(now = Date.now()) {
-  return now < surgeUntil;
+  return getSurgeLevel(now) > 0;
 }
 
 function trackGlobalSurge(now = Date.now()) {
@@ -124,12 +167,22 @@ function trackGlobalSurge(now = Date.now()) {
     surgeWindowCount = 0;
   }
   surgeWindowCount++;
+
   if (surgeWindowCount >= 350 && now >= surgeUntil) {
     surgeUntil = now + 60_000;
     stats.surgeActivations++;
     if (now - lastSurgeLogAt > 15_000) {
       lastSurgeLogAt = now;
-      console.warn(`[DDoS SHIELD] ⚡ Surge Mode ACTIVATED (${surgeWindowCount} req/10s). Tightening limits for 60s.`);
+      console.warn(`[DDoS SHIELD] ⚡ Surge Mode ACTIVATED (${surgeWindowCount} req/10s). Tightening limits.`);
+    }
+  }
+  if (surgeWindowCount >= 1000 && now >= heavySurgeUntil) {
+    heavySurgeUntil = now + 90_000;
+    surgeUntil = Math.max(surgeUntil, now + 90_000);
+    stats.heavySurgeActivations++;
+    if (now - lastSurgeLogAt > 10_000) {
+      lastSurgeLogAt = now;
+      console.warn(`[DDoS SHIELD] 🚨 1K+ HIGH-VOLUME ATTACK SHIELD ACTIVE (${surgeWindowCount} req/10s)! Load-shedding & fast-drop enabled.`);
     }
   }
 }
@@ -177,31 +230,30 @@ function recordStrike(ip, weight = 1, reason = 'Rate limit exceeded') {
   rec.resetAt = now + 2 * 60_000;
   if (rec.strikes >= 4) {
     rec.strikes = 0;
-    rec.banCount = Math.min(rec.banCount + 1, 5);
-    const banMinutes = rec.banCount === 1 ? 5 : rec.banCount === 2 ? 15 : 30;
+    rec.banCount = Math.min(rec.banCount + 1, 6);
+    const banMinutes = rec.banCount === 1 ? 5 : rec.banCount === 2 ? 15 : rec.banCount === 3 ? 30 : 60;
     banIp(ip, banMinutes * 60_000, reason);
   }
   STRIKE_TRACKER.set(ip, rec);
 }
 
 function classifyRoute(pathname, method) {
-  if (pathname === '/health') return { tier: 'health', limit: 180 };
-  if (pathname === '/assets/kiki-avatar.png' || pathname === '/assets/kiki-banner.png' || pathname === '/favicon.png' || pathname === '/favicon.ico' || pathname === '/styles/kiki.css') {
+  if (pathname === '/health') return { tier: 'health', limit: 240 };
+  if (
+    pathname === '/assets/kiki-avatar.png' ||
+    pathname === '/assets/kiki-banner.png' ||
+    pathname === '/favicon.png' ||
+    pathname === '/favicon.ico' ||
+    pathname === '/styles/kiki.css'
+  ) {
     return { tier: 'static', limit: 150 };
   }
-  if (pathname.startsWith('/api/public/')) {
-    return { tier: 'publicApi', limit: 45 };
-  }
-  if (pathname.startsWith('/api/auth/') || pathname.startsWith('/api/dashboard/auth/')) {
-    return { tier: 'auth', limit: 35 };
-  }
+  if (pathname.startsWith('/api/public/')) return { tier: 'publicApi', limit: 45 };
+  if (pathname.startsWith('/api/auth/') || pathname.startsWith('/api/dashboard/auth/')) return { tier: 'auth', limit: 35 };
   if (pathname.startsWith('/api/dashboard/')) {
-    if (method === 'POST') return { tier: 'dashWrite', limit: 25 };
-    return { tier: 'dashApi', limit: 80 };
+    return method === 'POST' ? { tier: 'dashWrite', limit: 25 } : { tier: 'dashApi', limit: 80 };
   }
-  if (pathname.startsWith('/api/dev/') || pathname.startsWith('/api/owner/')) {
-    return { tier: 'devApi', limit: 60 };
-  }
+  if (pathname.startsWith('/api/dev/') || pathname.startsWith('/api/owner/')) return { tier: 'devApi', limit: 60 };
   if (
     pathname === '/' ||
     pathname === '/commands' || pathname === '/commands/' ||
@@ -216,50 +268,77 @@ function classifyRoute(pathname, method) {
   return { tier: 'unknown', limit: 15 };
 }
 
-// Inspects incoming HTTP request before any disk I/O, session read, or heavy logic runs.
-// Returns { allowed: true, ip, tier, surge } or { allowed: false, status, retryAfterSec, dropSocket, reason }
+function hasSessionCookie(req) {
+  const c = req?.headers?.cookie;
+  return Boolean(c && (c.includes('kiki_dash_sess=') || c.includes('kiki_dev_sess=')));
+}
+
+function fastReject(res, status, dropSocket = false) {
+  try {
+    if (dropSocket || !res || res.destroyed || res.headersSent) {
+      try { res?.destroy(); } catch {}
+      return;
+    }
+    if (status === 429) {
+      res.writeHead(429, FAST_HEADERS_429);
+      res.end(FAST_429_BODY);
+    } else if (status === 503) {
+      res.writeHead(503, FAST_HEADERS_503);
+      res.end(FAST_503_BODY);
+    } else {
+      const body = status === 404 ? FAST_404_BODY : status === 414 ? FAST_414_BODY : FAST_405_BODY;
+      res.writeHead(status, { ...FAST_HEADERS_OTHER, 'Content-Length': String(body.length) });
+      res.end(body);
+    }
+  } catch {
+    try { res?.destroy(); } catch {}
+  }
+}
+
+// Ultra-fast request gate running BEFORE URL object parsing or any disk/session work.
 function inspectRequest(req, pathname, method) {
   stats.totalRequests++;
   const ip = getClientIp(req);
   const rawUrl = String(req?.url || '/');
 
-  // 1. Reject oversized URLs & invalid paths immediately
+  // 1. Reject oversized URLs & path traversal immediately
   if (rawUrl.length > MAX_URL_LENGTH || pathname.includes('\0') || pathname.includes('..')) {
     stats.blockedExploit++;
     recordStrike(ip, 4, 'Malformed or oversized URL');
-    return { allowed: false, ip, status: 414, reason: 'Request URI invalid or too long.' };
+    return { allowed: false, ip, status: 414, fast: true, reason: 'Request URI invalid or too long.' };
   }
 
   // 2. Reject unsupported HTTP methods
   if (!ALLOWED_METHODS.has(method)) {
     stats.blockedExploit++;
-    return { allowed: false, ip, status: 405, reason: 'Method not allowed.' };
+    return { allowed: false, ip, status: 405, fast: true, reason: 'Method not allowed.' };
   }
 
-  // 3. Always keep /health lightweight for Railway uptime monitor
+  // 3. Always preserve /health for Railway uptime checks
   if (pathname === '/health' && (method === 'GET' || method === 'HEAD')) {
-    const hCheck = checkBucket(`health:${ip}`, 180, 60_000);
+    const hCheck = checkBucket(`health:${ip}`, 240, 60_000);
     if (hCheck.limited) {
       stats.blockedRateLimit++;
-      return { allowed: false, ip, status: 429, retryAfterSec: hCheck.retryAfterSec, reason: 'Health check rate limit exceeded.' };
+      return { allowed: false, ip, status: 429, fast: true, retryAfterSec: hCheck.retryAfterSec, reason: 'Health check rate limit exceeded.' };
     }
-    return { allowed: true, ip, tier: 'health', surge: isSurgeActive() };
+    return { allowed: true, ip, tier: 'health', surge: getSurgeLevel() };
   }
 
-  // 4. Fast-drop banned IPs without doing any further work
+  // 4. Fast-drop banned IPs immediately
   const now = Date.now();
   const ban = IP_BANS.get(ip);
   if (ban) {
     if (now < ban.until) {
       ban.hitsWhileBanned++;
       stats.blockedBan++;
-      const retryAfterSec = Math.max(1, Math.ceil((ban.until - now) / 1000));
+      const dropLimit = getSurgeLevel(now) >= 2 ? 3 : 20;
       return {
         allowed: false,
         ip,
         status: 429,
-        retryAfterSec,
-        dropSocket: ban.hitsWhileBanned > 30,
+        fast: true,
+        dropSocket: ban.hitsWhileBanned > dropLimit,
+        retryAfterSec: Math.max(1, Math.ceil((ban.until - now) / 1000)),
         reason: 'Too many requests. Access temporarily blocked.'
       };
     }
@@ -270,17 +349,35 @@ function inspectRequest(req, pathname, method) {
   if (EXPLOIT_PATH_RE.test(pathname)) {
     stats.blockedExploit++;
     recordStrike(ip, 3, 'Scanner / exploit probe');
-    return { allowed: false, ip, status: 404, reason: 'Not found.' };
+    return { allowed: false, ip, status: 404, fast: true, reason: 'Not found.' };
   }
 
   // 6. Track global traffic & surge circuit breaker
   trackGlobalSurge(now);
-  const surge = isSurgeActive(now);
+  const surgeLevel = getSurgeLevel(now);
 
-  // 7. Subnet flood check (/24 IPv4 or /48 IPv6)
+  // 7. Under 1K+ Attack Surge (level 2): block headless flood scripts & shed heavy unauthenticated load
+  if (surgeLevel >= 2) {
+    const ua = String(req?.headers?.['user-agent'] || '').trim();
+    if (!ua || ua.length < 8) {
+      stats.blockedLoadShed++;
+      recordStrike(ip, 2, 'Missing User-Agent during attack surge');
+      return { allowed: false, ip, status: 429, fast: true, reason: 'Shield active.' };
+    }
+    // If event loop is under stress (>75ms lag), protect Discord bot & authenticated users by shedding unauthenticated unknowns/heavy requests
+    if (currentLagMs >= 75 && !hasSessionCookie(req)) {
+      const isExpensive = pathname === '/api/dashboard/auth/human/challenge' || pathname === '/api/public/commands' || !pathname.startsWith('/assets/');
+      if (isExpensive && checkBucket(`shed:${ip}`, 3, 10_000).limited) {
+        stats.blockedLoadShed++;
+        return { allowed: false, ip, status: 503, fast: true, reason: 'Server under heavy load.' };
+      }
+    }
+  }
+
+  // 8. Subnet flood check (/24 IPv4 or /48 IPv6)
   const subnet = getSubnetKey(ip);
   if (subnet) {
-    const subLimit = surge ? 300 : 700;
+    const subLimit = surgeLevel >= 2 ? 150 : surgeLevel === 1 ? 300 : 700;
     const subCheck = checkBucket(`sub:${subnet}`, subLimit, 60_000);
     if (subCheck.limited) {
       stats.blockedRateLimit++;
@@ -288,14 +385,15 @@ function inspectRequest(req, pathname, method) {
         allowed: false,
         ip,
         status: 429,
+        fast: surgeLevel >= 1,
         retryAfterSec: subCheck.retryAfterSec,
         reason: 'Network flood protection triggered. Please try again shortly.'
       };
     }
   }
 
-  // 8. Global per-IP ceiling across all routes
-  const globalLimit = surge ? 80 : 180;
+  // 9. Global per-IP ceiling across all routes
+  const globalLimit = surgeLevel >= 2 ? 40 : surgeLevel === 1 ? 80 : 180;
   const globalCheck = checkBucket(`global:${ip}`, globalLimit, 60_000);
   if (globalCheck.limited) {
     stats.blockedRateLimit++;
@@ -304,14 +402,16 @@ function inspectRequest(req, pathname, method) {
       allowed: false,
       ip,
       status: 429,
+      fast: surgeLevel >= 1,
       retryAfterSec: globalCheck.retryAfterSec,
       reason: 'Rate limit exceeded. Slow down and try again.'
     };
   }
 
-  // 9. Route-tier limit
+  // 10. Route-tier limit
   const route = classifyRoute(pathname, method);
-  const tierLimit = surge ? Math.max(5, Math.floor(route.limit * 0.5)) : route.limit;
+  const factor = surgeLevel >= 2 ? 0.35 : surgeLevel === 1 ? 0.5 : 1;
+  const tierLimit = Math.max(4, Math.floor(route.limit * factor));
   const tierCheck = checkBucket(`tier:${route.tier}:${ip}`, tierLimit, 60_000);
   if (tierCheck.limited) {
     stats.blockedRateLimit++;
@@ -320,15 +420,15 @@ function inspectRequest(req, pathname, method) {
       allowed: false,
       ip,
       status: 429,
+      fast: surgeLevel >= 1,
       retryAfterSec: tierCheck.retryAfterSec,
       reason: 'Too many requests to this endpoint. Please wait a moment.'
     };
   }
 
-  return { allowed: true, ip, tier: route.tier, surge };
+  return { allowed: true, ip, tier: route.tier, surge: surgeLevel };
 }
 
-// Configures HTTP server timeouts & active socket limits to block Slowloris / connection exhaustion.
 function attachSocketGuard(server) {
   if (!server) return;
   server.requestTimeout = 10_000;
@@ -342,8 +442,10 @@ function attachSocketGuard(server) {
     const now = Date.now();
     const ban = IP_BANS.get(ip);
 
-    if ((ban && now < ban.until && ban.hitsWhileBanned > 30) || activeGlobalConns >= MAX_GLOBAL_CONNS) {
+    const dropThresh = getSurgeLevel(now) >= 2 ? 3 : 20;
+    if ((ban && now < ban.until && ban.hitsWhileBanned > dropThresh) || activeGlobalConns >= MAX_GLOBAL_CONNS) {
       stats.droppedSockets++;
+      trackGlobalSurge(now);
       socket.destroy();
       return;
     }
@@ -351,6 +453,7 @@ function attachSocketGuard(server) {
     const cur = ACTIVE_CONNS_BY_IP.get(ip) || 0;
     if (cur >= MAX_CONNS_PER_IP) {
       stats.droppedSockets++;
+      trackGlobalSurge(now);
       recordStrike(ip, 1, 'Too many concurrent sockets');
       socket.destroy();
       return;
@@ -375,12 +478,16 @@ function attachSocketGuard(server) {
 }
 
 function getShieldStats() {
+  const surgeLevel = getSurgeLevel();
   return {
     ...stats,
-    surgeActive: isSurgeActive(),
+    surgeActive: surgeLevel > 0,
+    surgeLevel,
+    eventLoopLagMs: currentLagMs,
     activeGlobalConns,
     activeBannedIps: IP_BANS.size,
-    trackedBuckets: RATE_BUCKETS.size
+    trackedBuckets: RATE_BUCKETS.size,
+    capacity: { maxBuckets: MAX_BUCKETS, maxBans: MAX_BANS, maxGlobalConns: MAX_GLOBAL_CONNS }
   };
 }
 
@@ -389,8 +496,10 @@ module.exports = {
   isRateLimited,
   checkBucket,
   inspectRequest,
+  fastReject,
   attachSocketGuard,
   isSurgeActive,
+  getSurgeLevel,
   recordStrike,
   getShieldStats
 };

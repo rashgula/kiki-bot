@@ -602,7 +602,8 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     const isDashPage = pageMap[pathname] === 'dashboard.html';
     const pageHeaders = {
       'X-Frame-Options': 'DENY',
-      'Cross-Origin-Opener-Policy': isDashPage ? 'same-origin-allow-popups' : 'same-origin'
+      'Cross-Origin-Opener-Policy': isDashPage ? 'same-origin-allow-popups' : 'same-origin',
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' https://cdn.discordapp.com https://i.ytimg.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
     };
     if (serveFileWithType(res, filePath, 'text/html; charset=utf-8', 'no-cache', req, pageHeaders)) {
       return true;

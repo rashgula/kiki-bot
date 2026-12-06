@@ -99,8 +99,8 @@
     function renderPills(cats, total) {
       const pills = document.getElementById('categoryPills');
       const entries = Object.entries(cats || {}).sort((a, b) => b[1] - a[1]);
-      pills.innerHTML = `<button class="cmd-pill ${currentCat === 'all' ? 'is-active' : ''}" data-cat="all">All (${total})</button>` +
-        entries.map(([k, v]) => `<button class="cmd-pill ${currentCat === k ? 'is-active' : ''}" data-cat="${k}">${k.toUpperCase()} (${v})</button>`).join('');
+      pills.innerHTML = `<button class="cmd-pill ${currentCat === 'all' ? 'is-active' : ''}" data-cat="all">All (${Number(total) || 0})</button>` +
+        entries.map(([k, v]) => `<button class="cmd-pill ${currentCat === k ? 'is-active' : ''}" data-cat="${escapeHtml(k)}">${escapeHtml(String(k).toUpperCase())} (${Number(v) || 0})</button>`).join('');
 
       pills.querySelectorAll('.cmd-pill').forEach(btn => {
         btn.addEventListener('click', () => {

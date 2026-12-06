@@ -981,14 +981,18 @@
       { name: 'invitetracker', description: 'Live join/leave invite audit' }
     ];
 
+    function escHtml(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
     function renderMarquee(rowEl, items) {
       const doubled = [...items, ...items];
       rowEl.innerHTML = doubled.map((c, idx) => `
         <li class="v2-cmd">
           <div class="v2-tile ${tones[idx % tones.length]}" style="width:36px;height:36px;border-radius:11px;">⚡</div>
           <div class="v2-cmd-text">
-            <code><b>&amp;</b>${c.name}</code>
-            <small>${(c.description || 'KIKI module').slice(0, 36)}</small>
+            <code><b>&amp;</b>${escHtml(c.name)}</code>
+            <small>${escHtml((c.description || 'KIKI module').slice(0, 36))}</small>
           </div>
         </li>
       `).join('');

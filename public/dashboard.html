@@ -416,7 +416,15 @@
     let dvExpiresAt = 0;
 
     function escHtml(v) {
-      return String(v || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function safeUrl(u, fallback = '/assets/kiki-avatar.png?v=3') {
+      const s = String(u || '').trim();
+      if (!s) return fallback;
+      if (s.startsWith('/') && !s.startsWith('//')) return s;
+      if (/^https?:\/\//i.test(s)) return s;
+      return fallback;
     }
 
     function showAuthError(msg) {
@@ -615,11 +623,11 @@
       const meRes = await fetch('/api/dashboard/me').then(r => r.json());
       me = meRes || { authenticated: false };
 
-      if (me.inviteUrl) {
+      if (me.inviteUrl && /^https:\/\//i.test(me.inviteUrl)) {
         document.getElementById('addBotTopBtn').href = me.inviteUrl;
         document.getElementById('emptyInviteBtn').href = me.inviteUrl;
       }
-      if (me.botId) {
+      if (me.botId && /^\d{17,20}$/.test(String(me.botId))) {
         document.getElementById('dvBotDmLink').href = `https://discord.com/users/${me.botId}`;
       }
 
@@ -638,7 +646,7 @@
 
       document.getElementById('connectGate').style.display = 'none';
       document.getElementById('dashWorkspace').style.display = 'block';
-      const avaSrc = escHtml(me.user.avatarUrl || '/assets/kiki-avatar.png?v=3');
+      const avaSrc = escHtml(safeUrl(me.user.avatarUrl));
       const safeTag = escHtml(me.user.discordTag);
       document.getElementById('authHeaderBox').innerHTML =
         `<span style="display:inline-flex;align-items:center;gap:.45rem;font-size:.84rem;font-weight:600;"><img src="${avaSrc}" alt="" style="width:24px;height:24px;border-radius:50%;object-fit:cover;border:1px solid var(--coral);" /> ${safeTag}</span> <button class="wg-btn wg-btn-ghost wg-btn-sm" onclick="logoutDash()">Disconnect</button>`;
@@ -669,17 +677,23 @@
 
     function renderGuildPicker() {
       const bar = document.getElementById('guildListBar');
-      bar.innerHTML = guilds.map(g => `
-        <button class="guild-pill ${g.id === selectedGuildId ? 'is-active' : ''}" onclick="selectGuild('${g.id}')">
-          <img src="${g.iconUrl}" alt="${g.name}" />
+      bar.innerHTML = guilds.map(g => {
+        const gid = /^\d{17,20}$/.test(String(g.id || '')) ? String(g.id) : '';
+        const gName = escHtml(g.name || 'Server');
+        const gIcon = escHtml(safeUrl(g.iconUrl));
+        const gRole = escHtml(g.accessRole || 'Owner');
+        const gMembers = escHtml(Number(g.memberCount || 0));
+        return `
+        <button class="guild-pill ${gid === selectedGuildId ? 'is-active' : ''}" onclick="selectGuild('${escHtml(gid)}')">
+          <img src="${gIcon}" alt="${gName}" />
           <div style="text-align:left;">
             <b style="font-size:.86rem;display:flex;align-items:center;gap:.35rem;">
-              ${g.name} <span class="role-tag">${g.accessRole || 'Owner'}</span>
+              ${gName} <span class="role-tag">${gRole}</span>
             </b>
-            <small style="font-size:.72rem;color:var(--ink-3);">${g.memberCount} members</small>
+            <small style="font-size:.72rem;color:var(--ink-3);">${gMembers} members</small>
           </div>
-        </button>
-      `).join('');
+        </button>`;
+      }).join('');
     }
 
     window.selectGuild = async function(gid) {
@@ -696,9 +710,11 @@
     }
 
     function optList(items, selectedVal, emptyLabel = '— Not Set —') {
-      const opts = [`<option value="">${emptyLabel}</option>`];
+      const opts = [`<option value="">${escHtml(emptyLabel)}</option>`];
       for (const it of items || []) {
-        opts.push(`<option value="${it.id}" ${it.id === selectedVal ? 'selected' : ''}>${it.name}</option>`);
+        const id = escHtml(it.id);
+        const name = escHtml(it.name);
+        opts.push(`<option value="${id}" ${it.id === selectedVal ? 'selected' : ''}>${name}</option>`);
       }
       return opts.join('');
     }
@@ -718,18 +734,18 @@
       if (activeTab === 'overview') {
         const sum = g.summary;
         el.innerHTML = `
-          <h2 style="margin:0 0 .35rem;font-size:1.35rem;">Server Overview — ${g.name}</h2>
-          <p style="margin:0 0 1.25rem;color:var(--ink-2);font-size:.9rem;">Role: <b>${g.accessRole || 'Owner'}</b> · Live configuration synced with CloudSync.</p>
+          <h2 style="margin:0 0 .35rem;font-size:1.35rem;">Server Overview — ${escHtml(g.name)}</h2>
+          <p style="margin:0 0 1.25rem;color:var(--ink-2);font-size:.9rem;">Role: <b>${escHtml(g.accessRole || 'Owner')}</b> · Live configuration synced with CloudSync.</p>
           <div class="dash-grid-2" style="margin-bottom:1.2rem;">
-            <div class="dash-row-toggle"><div><b>🛡️ Master Anti-Nuke</b><small>${sum.enabledShields}/16 shields armed (${sum.punishment})</small></div><span>${sum.masterAntinuke ? '✅ ON' : '⚠️ OFF'}</span></div>
-            <div class="dash-row-toggle"><div><b>🎵 Music System</b><small>${guildDetails.musicState?.active ? 'Playing: ' + (guildDetails.musicState.current?.title || 'Queue Active') : 'Ready (&play song)'}</small></div><span>${sum.musicEnabled !== false ? '✅ ON' : '⚠️ OFF'}</span></div>
+            <div class="dash-row-toggle"><div><b>🛡️ Master Anti-Nuke</b><small>${escHtml(sum.enabledShields)}/16 shields armed (${escHtml(sum.punishment)})</small></div><span>${sum.masterAntinuke ? '✅ ON' : '⚠️ OFF'}</span></div>
+            <div class="dash-row-toggle"><div><b>🎵 Music System</b><small>${guildDetails.musicState?.active ? 'Playing: ' + escHtml(guildDetails.musicState.current?.title || 'Queue Active') : 'Ready (&amp;play song)'}</small></div><span>${sum.musicEnabled !== false ? '✅ ON' : '⚠️ OFF'}</span></div>
             <div class="dash-row-toggle"><div><b>🔊 Voice Master</b><small>Auto-delete empty rooms enabled</small></div><span>${sum.voiceMasterEnabled ? '✅ ON' : '⚠️ OFF'}</span></div>
-            <div class="dash-row-toggle"><div><b>💤 Deaf AFK Mover</b><small>Timeout: ${sum.deafTimeoutMinutes} min</small></div><span>${sum.deafMoverEnabled ? '✅ ON' : '⚠️ OFF'}</span></div>
-            <div class="dash-row-toggle"><div><b>👑 Level Roles</b><small>${sum.levelRolesCount} roles • Chat XP ${sum.chatXpEnabled ? 'ON' : 'OFF'}</small></div><span>Active</span></div>
+            <div class="dash-row-toggle"><div><b>💤 Deaf AFK Mover</b><small>Timeout: ${escHtml(sum.deafTimeoutMinutes)} min</small></div><span>${sum.deafMoverEnabled ? '✅ ON' : '⚠️ OFF'}</span></div>
+            <div class="dash-row-toggle"><div><b>👑 Level Roles</b><small>${escHtml(sum.levelRolesCount)} roles • Chat XP ${sum.chatXpEnabled ? 'ON' : 'OFF'}</small></div><span>Active</span></div>
           </div>
           <div class="dash-field" style="max-width:240px;margin-bottom:1rem;">
             <label>Command Prefix</label>
-            <input class="dash-input" id="f_prefix" value="${s.prefix || '&'}" maxlength="5" />
+            <input class="dash-input" id="f_prefix" value="${escHtml(s.prefix || '&')}" maxlength="5" />
           </div>
           <button class="wg-btn wg-btn-primary" onclick="saveSettings({ prefix: document.getElementById('f_prefix').value })">Save Prefix</button>
         `;
@@ -743,16 +759,16 @@
           <div style="padding:1.1rem;border-radius:18px;border:1px solid var(--line);background:var(--p1);margin-bottom:1.1rem;">
             <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between;">
               <div style="display:flex;gap:.9rem;align-items:center;">
-                <img src="${cur?.thumbnail || '/assets/kiki-avatar.png?v=3'}" style="width:58px;height:58px;border-radius:14px;object-fit:cover;border:1px solid var(--line);" alt="Track" />
+                <img src="${escHtml(safeUrl(cur?.thumbnail))}" style="width:58px;height:58px;border-radius:14px;object-fit:cover;border:1px solid var(--line);" alt="Track" />
                 <div>
-                  <b style="font-size:1rem;display:block;">${cur ? cur.title : 'No song currently playing'}</b>
-                  <small style="color:var(--ink-2);">${cur ? `${cur.author} • ${cur.durationText} • VC: ${ms.voiceChannelName || 'Connected'}` : 'Type &play &lt;song name&gt; in Discord or play directly below'}</small>
+                  <b style="font-size:1rem;display:block;">${cur ? escHtml(cur.title) : 'No song currently playing'}</b>
+                  <small style="color:var(--ink-2);">${cur ? `${escHtml(cur.author)} • ${escHtml(cur.durationText)} • VC: ${escHtml(ms.voiceChannelName || 'Connected')}` : 'Type &amp;play &lt;song name&gt; in Discord or play directly below'}</small>
                 </div>
               </div>
               <div style="display:flex;gap:.45rem;flex-wrap:wrap;">
                 <button class="wg-btn wg-btn-ghost wg-btn-sm" onclick="musicAction('toggle')" ${ms.active ? '' : 'disabled'}>${ms.paused ? '▶️ Resume' : '⏸️ Pause'}</button>
                 <button class="wg-btn wg-btn-ghost wg-btn-sm" onclick="musicAction('skip')" ${ms.active ? '' : 'disabled'}>⏭️ Skip</button>
-                <button class="wg-btn wg-btn-ghost wg-btn-sm" onclick="musicAction('loop')" ${ms.active ? '' : 'disabled'}>🔁 Loop: ${(ms.loop || 'off').toUpperCase()}</button>
+                <button class="wg-btn wg-btn-ghost wg-btn-sm" onclick="musicAction('loop')" ${ms.active ? '' : 'disabled'}>🔁 Loop: ${escHtml((ms.loop || 'off').toUpperCase())}</button>
                 <button class="wg-btn wg-btn-primary wg-btn-sm" onclick="musicAction('stop')" ${ms.active ? '' : 'disabled'}>⏹️ Stop</button>
               </div>
             </div>
@@ -766,9 +782,9 @@
 
           ${ms.queue && ms.queue.length ? `
             <div style="margin-bottom:1.4rem;">
-              <b style="font-size:.9rem;display:block;margin-bottom:.5rem;">Up Next (${ms.queue.length})</b>
+              <b style="font-size:.9rem;display:block;margin-bottom:.5rem;">Up Next (${escHtml(ms.queue.length)})</b>
               <div style="display:grid;gap:.4rem;">
-                ${ms.queue.slice(0, 8).map((t, i) => `<div class="dash-row-toggle" style="padding:.55rem .8rem;"><span><b>${i + 1}.</b> ${t.title}</span><small>${t.durationText}</small></div>`).join('')}
+                ${ms.queue.slice(0, 8).map((t, i) => `<div class="dash-row-toggle" style="padding:.55rem .8rem;"><span><b>${i + 1}.</b> ${escHtml(t.title)}</span><small>${escHtml(t.durationText)}</small></div>`).join('')}
               </div>
             </div>
           ` : ''}
@@ -776,7 +792,7 @@
           <hr style="border:none;border-top:1px solid var(--line);margin:1.2rem 0;" />
           <div style="display:grid;gap:.9rem;margin-bottom:1.1rem;">
             <label class="dash-row-toggle"><div><b>Enable Music System</b><small>Allow members to use &amp;play, &amp;skip, &amp;queue</small></div><input class="dash-switch" type="checkbox" id="f_music_en" ${s.music_enabled !== false ? 'checked' : ''} /></label>
-            <div class="dash-field"><label>Default Volume (5-150%)</label><input class="dash-input" type="number" min="5" max="150" id="f_music_vol" value="${s.music_default_volume || 80}" /></div>
+            <div class="dash-field"><label>Default Volume (5-150%)</label><input class="dash-input" type="number" min="5" max="150" id="f_music_vol" value="${escHtml(s.music_default_volume || 80)}" /></div>
             <div class="dash-field"><label>Optional DJ Role</label><select class="dash-select" id="f_music_dj">${optList(roles, s.music_dj_role_id, '— Everyone Can Use —')}</select></div>
           </div>
           <button class="wg-btn wg-btn-ghost" onclick="saveSettings({
@@ -803,7 +819,7 @@
           </div>
           <div class="dash-grid-2" style="margin-bottom:1.2rem;">
             ${modKeys.map(k => `
-              <label class="dash-row-toggle"><div><b>${k.replace(/_/g, ' ').toUpperCase()}</b></div><input class="dash-switch an-mod" data-key="${k}" type="checkbox" ${s.antinuke_modules[k] ? 'checked' : ''} ${ownerLock ? 'disabled' : ''} /></label>
+              <label class="dash-row-toggle"><div><b>${escHtml(k.replace(/_/g, ' ').toUpperCase())}</b></div><input class="dash-switch an-mod" data-key="${escHtml(k)}" type="checkbox" ${s.antinuke_modules[k] ? 'checked' : ''} ${ownerLock ? 'disabled' : ''} /></label>
             `).join('')}
           </div>
           ${ownerLock ? '' : `<button class="wg-btn wg-btn-primary" onclick="saveAntiNuke()">Save Anti-Nuke Settings</button>`}
@@ -832,9 +848,9 @@
           <div style="display:grid;gap:.9rem;margin-bottom:1.2rem;">
             <label class="dash-row-toggle"><div><b>Enable Deaf AFK Mover</b><small>Continuously monitors voice states</small></div><input class="dash-switch" type="checkbox" id="f_deaf_en" ${s.deaf_mover_enabled ? 'checked' : ''} /></label>
             <div class="dash-field"><label>Target AFK Voice Channel</label><select class="dash-select" id="f_deaf_vc">${optList(ch.voice, s.deaf_afk_channel_id)}</select></div>
-            <div class="dash-field"><label>Timeout Minutes (1-60)</label><input class="dash-input" type="number" min="1" max="60" id="f_deaf_mins" value="${s.deaf_timeout_minutes || 10}" /></div>
-            <div class="dash-field"><label>Bypass User IDs (comma separated)</label><input class="dash-input" id="f_deaf_users" value="${(s.deaf_bypass_users || []).join(', ')}" placeholder="User IDs exempt from AFK move" /></div>
-            <div class="dash-field"><label>Bypass Role IDs (comma separated)</label><input class="dash-input" id="f_deaf_roles" value="${(s.deaf_bypass_roles || []).join(', ')}" placeholder="Role IDs exempt from AFK move" /></div>
+            <div class="dash-field"><label>Timeout Minutes (1-60)</label><input class="dash-input" type="number" min="1" max="60" id="f_deaf_mins" value="${escHtml(s.deaf_timeout_minutes || 10)}" /></div>
+            <div class="dash-field"><label>Bypass User IDs (comma separated)</label><input class="dash-input" id="f_deaf_users" value="${escHtml((s.deaf_bypass_users || []).join(', '))}" placeholder="User IDs exempt from AFK move" /></div>
+            <div class="dash-field"><label>Bypass Role IDs (comma separated)</label><input class="dash-input" id="f_deaf_roles" value="${escHtml((s.deaf_bypass_roles || []).join(', '))}" placeholder="Role IDs exempt from AFK move" /></div>
           </div>
           <button class="wg-btn wg-btn-primary" onclick="saveSettings({
             deaf_mover_enabled: document.getElementById('f_deaf_en').checked,
@@ -871,7 +887,7 @@
             <div class="dash-field"><label>Welcome Channel</label><select class="dash-select" id="f_w_ch">${optList(ch.text, s.welcome_channel_id)}</select></div>
             <div class="dash-field"><label>Leave Channel</label><select class="dash-select" id="f_l_ch">${optList(ch.text, s.leave_channel_id)}</select></div>
             <div class="dash-field"><label>AutoRole on Member Join</label><select class="dash-select" id="f_ar">${optList(roles, s.autorole_id)}</select></div>
-            <div class="dash-field"><label>Custom Welcome Message</label><input class="dash-input" id="f_w_msg" value="${(s.welcome_message || '').replace(/"/g, '&quot;')}" placeholder="Optional custom welcome text" /></div>
+            <div class="dash-field"><label>Custom Welcome Message</label><input class="dash-input" id="f_w_msg" value="${escHtml(s.welcome_message || '')}" placeholder="Optional custom welcome text" /></div>
           </div>
           <button class="wg-btn wg-btn-primary" onclick="saveSettings({
             welcome_channel_id: document.getElementById('f_w_ch').value,

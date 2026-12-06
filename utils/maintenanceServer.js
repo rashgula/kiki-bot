@@ -188,8 +188,33 @@ async function notifyOwnerPrAndMaybeAutoDeploy(client, session, prRes, promptTex
   return { autoDeployed, deployStatus, cmdNames };
 }
 
+function extractFastPathname(rawUrl) {
+  const s = String(rawUrl || '/');
+  const qIdx = s.indexOf('?');
+  const hIdx = s.indexOf('#');
+  let end = s.length;
+  if (qIdx >= 0 && qIdx < end) end = qIdx;
+  if (hIdx >= 0 && hIdx < end) end = hIdx;
+  const pathPart = s.slice(0, end) || '/';
+  return pathPart.startsWith('/') ? pathPart : '/';
+}
+
 async function handleRequest(req, res, client) {
   const method = (req.method || 'GET').toUpperCase();
+  const fastPath = extractFastPathname(req.url);
+
+  // ── 0. Ultra-Fast L7 DDoS, Slowloris & Scanner Shield (Pre-URL) ─
+  const verdict = DdosShield.inspectRequest(req, fastPath, method);
+  const ip = verdict.ip;
+  if (!verdict.allowed) {
+    if (verdict.dropSocket || verdict.fast) {
+      DdosShield.fastReject(res, verdict.status, verdict.dropSocket);
+      return;
+    }
+    const headers = verdict.retryAfterSec ? { 'Retry-After': String(verdict.retryAfterSec) } : {};
+    return sendJson(res, verdict.status, { error: verdict.reason }, headers);
+  }
+
   let reqUrl;
   try {
     const safeHost = String(req.headers.host || 'localhost').replace(/[\r\n\s]/g, '');
@@ -198,18 +223,6 @@ async function handleRequest(req, res, client) {
     return sendJson(res, 400, { error: 'Malformed request URL.' });
   }
   const pathname = reqUrl.pathname;
-
-  // ── 0. Multi-Layer L7 DDoS, Slowloris & Scanner Shield ───────────
-  const verdict = DdosShield.inspectRequest(req, pathname, method);
-  const ip = verdict.ip;
-  if (!verdict.allowed) {
-    if (verdict.dropSocket) {
-      try { res.destroy(); } catch {}
-      return;
-    }
-    const headers = verdict.retryAfterSec ? { 'Retry-After': String(verdict.retryAfterSec) } : {};
-    return sendJson(res, verdict.status, { error: verdict.reason }, headers);
-  }
 
   // ── 1. Health Checks (Railway uptime monitor) ────────────────────
   if ((method === 'GET' || method === 'HEAD') && pathname === '/health') {
