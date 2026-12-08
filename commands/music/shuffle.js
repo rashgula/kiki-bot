@@ -3,11 +3,9 @@ const { SlashCommandBuilder } = require('discord.js');
 const KikiEmbed = require('../../utils/embed.js');
 const MusicEngine = require('../../utils/musicEngine.js');
 
-async function handleShuffle(guild, member, replyFn) {
-  const access = MusicEngine.checkVoiceAccess(guild, member);
-  if (!access.ok) return replyFn({ embeds: [KikiEmbed.error('Voice Channel Required 🔊', access.message)], ephemeral: true });
-  const djPerm = MusicEngine.checkDjPermission(guild, member);
-  if (!djPerm.ok) return replyFn({ embeds: [KikiEmbed.error('DJ Role Required 🎧', djPerm.message)], ephemeral: true });
+async function handleShuffle(guild, channelId, member, replyFn) {
+  const ctx = MusicEngine.checkCommandContext(guild, channelId, member, { checkVc: true, checkDj: true });
+  if (!ctx.ok) return replyFn({ embeds: [KikiEmbed.error(ctx.title, ctx.message)], ephemeral: true });
 
   const q = MusicEngine.getQueue(guild.id);
   if (!q || q.tracks.length < 2) {
@@ -22,12 +20,12 @@ module.exports = {
   category: 'music',
 
   async execute(interaction) {
-    await handleShuffle(interaction.guild, interaction.member, p => interaction.reply(p));
+    await handleShuffle(interaction.guild, interaction.channelId, interaction.member, p => interaction.reply(p));
   },
 
   name: 'shuffle',
   aliases: ['mix'],
   async run(message) {
-    await handleShuffle(message.guild, message.member, p => message.reply(p));
+    await handleShuffle(message.guild, message.channel.id, message.member, p => message.reply(p));
   }
 };

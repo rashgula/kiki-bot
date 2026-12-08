@@ -2,7 +2,7 @@
 
 > Complete catalog of all commands loaded in KIKI Gothic Purple Bot.
 > Prefix: `&` | Slash: `/<command>`
-> Last Synchronized: 8/12/2026, 10:05:49 pm
+> Last Synchronized: 8/12/2026, 10:27:30 pm
 
 ═══════════════════════════════════════════════════════════════════
 
@@ -52,7 +52,7 @@
 | `log-channel-server` | `k-log-channel-server`, `logchannelserver` | `Prefix (&) + Slash (/)` | 📜 Set server settings change log destination |
 | `log-channel-voice` | `k-log-channel-voice`, `logchannelvoice`, `setvoicelog` | `Prefix (&) + Slash (/)` | 📜 Set voice connect and disconnect log channel |
 | `log-toggle-all` | `k-log-toggle-all`, `logtoggleall` | `Prefix (&) + Slash (/)` | ⚙️ Enable or disable all log categories |
-| `musicpanel` | `mpanel`, `music247`, `247panel`, `vc247` | `Prefix (&) + Slash (/)` | 🎵 Open 24/7 Music Voice Channel Lock & Setup Panel |
+| `musicpanel` | `mpanel`, `music247`, `247panel`, `vc247` | `Prefix (&) + Slash (/)` | 🎵 Open Complete Music Control Panel, Auto Lyrics & 24/7 VC Settings |
 | `noprefix` | `np`, `npx`, `npaccess` | `Prefix (&) + Slash (/)` | ⚡ Manage global & server No-Prefix permissions and time limits |
 | `poll-start-options` | `k-poll-start-options`, `pollstartoptions` | `Prefix (&) + Slash (/)` | 📊 Launch reaction voting poll with multiple choices |
 | `poll-start-simple` | `k-poll-start-simple`, `pollstartsimple` | `Prefix (&) + Slash (/)` | 📊 Launch reaction voting poll with yes/no |
@@ -780,7 +780,7 @@
 | `shuffle` | `mix` | `Prefix (&) + Slash (/)` | 🔀 Shuffle the upcoming music queue |
 | `skip` | `next` | `Prefix (&) + Slash (/)` | ⏭️ Skip the currently playing song |
 | `stop` | `leave`, `dc`, `disconnect` | `Prefix (&) + Slash (/)` | ⏹️ Stop music, clear queue, and leave voice channel |
-| `volume` | `vol` | `Prefix (&) + Slash (/)` | 🔊 Set the music playback volume (0-100) |
+| `volume` | `vol` | `Prefix (&) + Slash (/)` | 🔊 Set the music playback volume (0-200) |
 
 ───────────────────────────────────────────────────────────────────
 

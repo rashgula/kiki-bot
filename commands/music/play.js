@@ -5,17 +5,10 @@ const MusicEngine = require('../../utils/musicEngine.js');
 const config = require('../../config.js');
 
 async function handlePlay(guild, member, channel, query, replyFn, editFn) {
-  const access = MusicEngine.checkVoiceAccess(guild, member, { requireVcEvenWhenIdle: true });
-  if (!access.ok) {
+  const ctx = MusicEngine.checkCommandContext(guild, channel?.id, member, { checkVc: true, requireVcEvenWhenIdle: true, checkRequest: true });
+  if (!ctx.ok) {
     return replyFn({
-      embeds: [KikiEmbed.error('Voice Channel Required 🔊', access.message)],
-      ephemeral: true
-    });
-  }
-  const reqPerm = MusicEngine.checkRequestPermission(guild, member);
-  if (!reqPerm.ok) {
-    return replyFn({
-      embeds: [KikiEmbed.error('Permission Required 🎧', reqPerm.message)],
+      embeds: [KikiEmbed.error(ctx.title, ctx.message)],
       ephemeral: true
     });
   }

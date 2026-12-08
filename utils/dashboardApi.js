@@ -14,6 +14,7 @@ const DevAccess = require('./devAccess.js');
 const DevSecrets = require('./devSecrets.js');
 const CloudSync = require('./cloudSync.js');
 const MusicEngine = require('./musicEngine.js');
+const AutoLyrics = require('./autoLyrics.js');
 const HumanVerify = require('./humanVerify.js');
 const DdosShield = require('./ddosShield.js');
 
@@ -572,8 +573,16 @@ function buildEditableGuildDetails(guild, cfg, canOwnerControls) {
       music_247_channel_id: gData.music_247_channel_id || '',
       music_autoplay: Boolean(gData.music_autoplay),
       music_default_volume: Number(gData.music_default_volume ?? 80),
+      music_max_volume: Number(gData.music_max_volume ?? 200),
+      music_default_loop: ['off', 'track', 'queue'].includes(gData.music_default_loop) ? gData.music_default_loop : 'off',
+      music_dj_mode: gData.music_dj_mode !== undefined ? Boolean(gData.music_dj_mode) : Boolean(gData.music_dj_role_id || gData.music_dj_roles?.length),
+      music_dj_roles: Array.isArray(gData.music_dj_roles) ? gData.music_dj_roles : (gData.music_dj_role_id ? [gData.music_dj_role_id] : []),
       music_dj_role_id: gData.music_dj_role_id || '',
       music_request_role_id: gData.music_request_role_id || '',
+      music_allowed_channels: Array.isArray(gData.music_allowed_channels) ? gData.music_allowed_channels : [],
+      music_lyrics_enabled: Boolean(gData.music_lyrics_enabled),
+      music_lyrics_channel_id: gData.music_lyrics_channel_id || '',
+      music_lyrics_synced: gData.music_lyrics_synced !== undefined ? Boolean(gData.music_lyrics_synced) : true,
       security_log_channel_id: gData.security_log_channel_id || cfg.security_log_channel_id || '',
       voice_log_channel_id: gData.voice_log_channel_id || cfg.voice_log_channel_id || '',
       chat_log_channel_id: gData.chat_log_channel_id || cfg.chat_log_channel_id || '',
@@ -1346,6 +1355,12 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         } else if (action === 'stop') {
           MusicEngine.destroyQueue(guild.id);
           actionMsg = 'Stopped playback';
+        } else if (action === 'disconnect') {
+          const dc = MusicEngine.disconnect(guild.id, { disable247: Boolean(body.disable247) });
+          if (!dc.disconnected) {
+            return sendJson(res, 400, { error: '24/7 VC Lock is active. Disable 24/7 mode in Settings to disconnect.' }), true;
+          }
+          actionMsg = 'Disconnected from Voice Channel';
         } else if (action === 'shuffle') {
           const cnt = MusicEngine.shuffle(guild.id);
           actionMsg = `Shuffled ${cnt} queued tracks`;
@@ -1359,6 +1374,17 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
           const jumped = await MusicEngine.seek(guild.id, body.seconds).catch(() => null);
           if (jumped === null) return sendJson(res, 400, { error: 'Cannot seek right now.' }), true;
           actionMsg = `Seeked to ${Math.floor(jumped / 60)}:${String(jumped % 60).padStart(2, '0')}`;
+        } else if (action === 'seekforward' || action === 'seekbackward') {
+          const delta = action === 'seekforward' ? Number(body.delta || 15) : -Math.abs(Number(body.delta || 15));
+          const jumped = await MusicEngine.seekRelative(guild.id, delta).catch(() => null);
+          if (jumped === null) return sendJson(res, 400, { error: 'Cannot seek right now.' }), true;
+          actionMsg = `Seeked to ${Math.floor(jumped / 60)}:${String(jumped % 60).padStart(2, '0')}`;
+        } else if (action === 'postlyrics') {
+          const q = MusicEngine.getQueue(guild.id);
+          if (!q?.current) return sendJson(res, 400, { error: 'No track currently playing.' }), true;
+          const out = await AutoLyrics.onTrackStart(guild, q.current, () => MusicEngine.getPositionSeconds(q), { force: true });
+          if (!out.posted) return sendJson(res, 400, { error: out.reason || 'Lyrics channel not configured or disabled.' }), true;
+          actionMsg = 'Posted lyrics to configured Lyrics Channel';
         } else if (action === 'autoplay') {
           const ap = MusicEngine.setAutoplay(guild.id, typeof body.enabled === 'boolean' ? body.enabled : null);
           actionMsg = ap ? 'Autoplay enabled' : 'Autoplay disabled';
@@ -1404,7 +1430,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
           'welcome_channel_id', 'leave_channel_id', 'autorole_id',
           'voice_master_category_id', 'voice_master_channel_id', 'voice_master_log_channel_id',
           'deaf_afk_channel_id', 'chat_level_channel_id', 'level_channel_id', 'music_dj_role_id', 'music_request_role_id',
-          'security_log_channel_id', 'voice_log_channel_id', 'chat_log_channel_id', 'log_channel_id'
+          'music_lyrics_channel_id', 'security_log_channel_id', 'voice_log_channel_id', 'chat_log_channel_id', 'log_channel_id'
         ];
         for (const f of channelFields) {
           if (body[f] !== undefined) {
@@ -1416,6 +1442,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
 
         const boolFields = [
           'voice_master_enabled', 'deaf_mover_enabled', 'music_enabled', 'music_247_enabled', 'music_autoplay',
+          'music_dj_mode', 'music_lyrics_enabled', 'music_lyrics_synced',
           'chat_xp_enabled', 'chat_level_alerts', 'level_stack_roles'
         ];
         for (const bf of boolFields) {
@@ -1423,6 +1450,9 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         }
         if (typeof body.music_autoplay === 'boolean') {
           MusicEngine.setAutoplay(guild.id, body.music_autoplay);
+        }
+        if (body.music_lyrics_enabled === false) {
+          AutoLyrics.cleanupMessages(guild.id).catch(() => {});
         }
         if (body.music_247_channel_id !== undefined) {
           gData.music_247_channel_id = body.music_247_channel_id ? String(body.music_247_channel_id).trim() : null;
@@ -1432,9 +1462,24 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         } else if (body.music_247_enabled === false) {
           MusicEngine.destroyQueue(guild.id, { forceLeave: true });
         }
+        if (body.music_max_volume !== undefined) {
+          const parsedMax = parseInt(body.music_max_volume, 10);
+          gData.music_max_volume = Number.isFinite(parsedMax) ? Math.max(50, Math.min(200, parsedMax)) : 200;
+        }
         if (body.music_default_volume !== undefined) {
           const parsedVol = parseInt(body.music_default_volume, 10);
-          gData.music_default_volume = Number.isFinite(parsedVol) ? Math.max(0, Math.min(100, parsedVol)) : 80;
+          const cap = gData.music_max_volume || 200;
+          gData.music_default_volume = Number.isFinite(parsedVol) ? Math.max(0, Math.min(cap, parsedVol)) : 80;
+        }
+        if (['off', 'track', 'queue'].includes(body.music_default_loop)) {
+          gData.music_default_loop = body.music_default_loop;
+        }
+        if (Array.isArray(body.music_dj_roles)) {
+          gData.music_dj_roles = [...new Set(body.music_dj_roles.map(String).filter(id => /^\d{17,20}$/.test(id)))];
+          gData.music_dj_role_id = gData.music_dj_roles[0] || '';
+        }
+        if (Array.isArray(body.music_allowed_channels)) {
+          gData.music_allowed_channels = [...new Set(body.music_allowed_channels.map(String).filter(id => /^\d{17,20}$/.test(id)))];
         }
 
         if (body.deaf_timeout_minutes !== undefined) {

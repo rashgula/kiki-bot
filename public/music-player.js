@@ -98,14 +98,26 @@
 
     async function saveMusicSettings() {
       if (!guildId || !containerEl) return;
+      const djSel = containerEl.querySelector('#kmpSetDjRoles');
+      const chSel = containerEl.querySelector('#kmpSetAllowedChs');
+      const djRoles = djSel ? [...djSel.selectedOptions].map(o => o.value).filter(Boolean) : [];
+      const allowedChs = chSel ? [...chSel.selectedOptions].map(o => o.value).filter(Boolean) : [];
+
       const payload = {
         music_enabled: containerEl.querySelector('#kmpSetEnabled')?.checked ?? true,
         music_247_enabled: containerEl.querySelector('#kmpSet247')?.checked ?? false,
         music_247_channel_id: containerEl.querySelector('#kmpSet247Ch')?.value || '',
         music_autoplay: containerEl.querySelector('#kmpSetAutoplay')?.checked ?? false,
         music_default_volume: Number(containerEl.querySelector('#kmpSetVol')?.value ?? 80),
-        music_dj_role_id: containerEl.querySelector('#kmpSetDj')?.value || '',
-        music_request_role_id: containerEl.querySelector('#kmpSetReqRole')?.value || ''
+        music_max_volume: Number(containerEl.querySelector('#kmpSetMaxVol')?.value ?? 200),
+        music_default_loop: containerEl.querySelector('#kmpSetDefLoop')?.value || 'off',
+        music_dj_mode: containerEl.querySelector('#kmpSetDjMode')?.checked ?? false,
+        music_dj_roles: djRoles,
+        music_allowed_channels: allowedChs,
+        music_request_role_id: containerEl.querySelector('#kmpSetReqRole')?.value || '',
+        music_lyrics_enabled: containerEl.querySelector('#kmpSetLyricsEn')?.checked ?? false,
+        music_lyrics_channel_id: containerEl.querySelector('#kmpSetLyricsCh')?.value || '',
+        music_lyrics_synced: containerEl.querySelector('#kmpSetLyricsSynced')?.checked ?? true
       };
       const res = await fetch(`/api/dashboard/guild/${guildId}/settings`, {
         method: 'POST',
@@ -276,32 +288,55 @@
         });
       } else if (rightTab === 'lyrics') {
         const lyr = lyricsCache.data;
+        const s = guildDetails?.settings || {};
+        const lyrChName = (ch.text || []).find(c => c.id === s.music_lyrics_channel_id)?.name || '';
         pane.innerHTML = `
           <div class="kmp-queue-head">
-            <b style="font-size:.92rem;">🎤 Live Lyrics</b>
-            <button type="button" class="kmp-btn kmp-btn-sm" id="kmpRefreshLyricsBtn">↻ Refresh</button>
+            <b style="font-size:.92rem;">🎤 Live &amp; Auto Lyrics</b>
+            <div style="display:flex;gap:.35rem;">
+              <button type="button" class="kmp-btn kmp-btn-sm" id="kmpPostAutoLyricsBtn" title="Send to Discord Lyrics Channel">📤 Send to Discord</button>
+              <button type="button" class="kmp-btn kmp-btn-sm" id="kmpRefreshLyricsBtn">↻ Refresh</button>
+            </div>
+          </div>
+          <div style="font-size:.74rem;color:var(--kmp-muted);margin-bottom:.55rem;">
+            Auto Lyrics Channel: ${s.music_lyrics_enabled && lyrChName ? `<b style="color:#86efac;">${escHtml(lyrChName)}</b>` : '<span>Disabled (enable in Settings)</span>'}
           </div>
           ${lyricsCache.loading ? `
             <div class="kmp-lyrics-box">Searching lyrics...</div>
           ` : lyr?.found ? `
             <div style="font-size:.78rem;color:var(--kmp-accent-2);margin-bottom:.45rem;">
-              <b>${escHtml(lyr.title)}</b> — ${escHtml(lyr.artist)} • Source: ${escHtml(lyr.source)}
+              <b>${escHtml(lyr.title)}</b> — ${escHtml(lyr.artist)} • Source: ${escHtml(lyr.source)} ${lyr.synced ? '• ⚡ Synced' : ''}
             </div>
             <div class="kmp-lyrics-box">${escHtml(lyr.lyrics)}</div>
           ` : `
-            <div class="kmp-lyrics-box" style="color:var(--kmp-muted);">${escHtml(lyr?.error || 'Play a song to view lyrics.')}</div>
+            <div class="kmp-lyrics-box" style="color:var(--kmp-muted);">${escHtml(lyr?.error || 'Lyrics not available for this song.')}</div>
           `}
         `;
         pane.querySelector('#kmpRefreshLyricsBtn')?.addEventListener('click', () => fetchLiveLyrics(true));
+        pane.querySelector('#kmpPostAutoLyricsBtn')?.addEventListener('click', () => apiMusic('postlyrics'));
       } else if (rightTab === 'settings') {
+        const selDj = new Set(Array.isArray(s.music_dj_roles) ? s.music_dj_roles : (s.music_dj_role_id ? [s.music_dj_role_id] : []));
+        const selChs = new Set(Array.isArray(s.music_allowed_channels) ? s.music_allowed_channels : []);
         pane.innerHTML = `
-          <div style="display:grid;gap:.65rem;">
+          <div style="display:grid;gap:.6rem;max-height:430px;overflow-y:auto;padding-right:.25rem;">
             <label class="kmp-setting-row">
-              <div><b>Enable Music System</b><small>Allow music commands &amp; web playback</small></div>
+              <div><b>Enable Music Commands</b><small>Allow Discord &amp; Web music playback</small></div>
               <input class="dash-switch" type="checkbox" id="kmpSetEnabled" ${s.music_enabled !== false ? 'checked' : ''} />
             </label>
             <label class="kmp-setting-row">
-              <div><b>24/7 Locked VC Mode</b><small>Bot stays 24/7 in locked VC &amp; blocks other VCs</small></div>
+              <div><b>Automatic Lyrics Channel</b><small>Auto-post &amp; replace lyrics on song change</small></div>
+              <input class="dash-switch" type="checkbox" id="kmpSetLyricsEn" ${s.music_lyrics_enabled ? 'checked' : ''} />
+            </label>
+            <div>
+              <label style="font-size:.74rem;color:var(--kmp-muted);display:block;margin-bottom:.25rem;">Default Lyrics Channel</label>
+              <select class="kmp-select" id="kmpSetLyricsCh">${optHtml(ch.text, s.music_lyrics_channel_id || '', '— Select Lyrics Text Channel —')}</select>
+            </div>
+            <label class="kmp-setting-row">
+              <div><b>Live Synced Lyrics</b><small>Highlight active timestamp line during playback</small></div>
+              <input class="dash-switch" type="checkbox" id="kmpSetLyricsSynced" ${s.music_lyrics_synced !== false ? 'checked' : ''} />
+            </label>
+            <label class="kmp-setting-row">
+              <div><b>24/7 Locked VC Mode</b><small>Stay 24/7 in locked VC &amp; redirect other VCs</small></div>
               <input class="dash-switch" type="checkbox" id="kmpSet247" ${s.music_247_enabled ? 'checked' : ''} />
             </label>
             <div>
@@ -312,13 +347,39 @@
               <div><b>Autoplay Related Tracks</b><small>Automatically queue related songs when idle</small></div>
               <input class="dash-switch" type="checkbox" id="kmpSetAutoplay" ${s.music_autoplay ? 'checked' : ''} />
             </label>
-            <div>
-              <label style="font-size:.74rem;color:var(--kmp-muted);display:block;margin-bottom:.25rem;">Default Volume (0–100%)</label>
-              <input class="kmp-input" type="number" min="0" max="100" id="kmpSetVol" value="${escHtml(s.music_default_volume ?? 80)}" />
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;">
+              <div>
+                <label style="font-size:.74rem;color:var(--kmp-muted);display:block;margin-bottom:.25rem;">Default Volume (0–200%)</label>
+                <input class="kmp-input" type="number" min="0" max="200" id="kmpSetVol" value="${escHtml(s.music_default_volume ?? 80)}" />
+              </div>
+              <div>
+                <label style="font-size:.74rem;color:var(--kmp-muted);display:block;margin-bottom:.25rem;">Max Volume (50–200%)</label>
+                <input class="kmp-input" type="number" min="50" max="200" id="kmpSetMaxVol" value="${escHtml(s.music_max_volume ?? 200)}" />
+              </div>
             </div>
             <div>
-              <label style="font-size:.74rem;color:var(--kmp-muted);display:block;margin-bottom:.25rem;">DJ Role (Controls)</label>
-              <select class="kmp-select" id="kmpSetDj">${optHtml(roles, s.music_dj_role_id || '', '— Everyone Can Control —')}</select>
+              <label style="font-size:.74rem;color:var(--kmp-muted);display:block;margin-bottom:.25rem;">Default Loop Mode</label>
+              <select class="kmp-select" id="kmpSetDefLoop">
+                <option value="off" ${s.music_default_loop === 'off' ? 'selected' : ''}>Off</option>
+                <option value="track" ${s.music_default_loop === 'track' ? 'selected' : ''}>Loop Track</option>
+                <option value="queue" ${s.music_default_loop === 'queue' ? 'selected' : ''}>Loop Queue</option>
+              </select>
+            </div>
+            <label class="kmp-setting-row">
+              <div><b>DJ Mode ON/OFF</b><small>Restrict playback controls to Allowed DJ Roles</small></div>
+              <input class="dash-switch" type="checkbox" id="kmpSetDjMode" ${s.music_dj_mode ? 'checked' : ''} />
+            </label>
+            <div>
+              <label style="font-size:.74rem;color:var(--kmp-muted);display:block;margin-bottom:.25rem;">Allowed DJ Roles (Ctrl/Cmd + click for multiple)</label>
+              <select class="kmp-select" id="kmpSetDjRoles" multiple style="min-height:74px;">
+                ${(roles || []).map(r => `<option value="${escHtml(r.id)}" ${selDj.has(r.id) ? 'selected' : ''}>${escHtml(r.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label style="font-size:.74rem;color:var(--kmp-muted);display:block;margin-bottom:.25rem;">Allowed Music Channels (Empty = All channels)</label>
+              <select class="kmp-select" id="kmpSetAllowedChs" multiple style="min-height:74px;">
+                ${(ch.text || []).map(c => `<option value="${escHtml(c.id)}" ${selChs.has(c.id) ? 'selected' : ''}>${escHtml(c.name)}</option>`).join('')}
+              </select>
             </div>
             <div>
               <label style="font-size:.74rem;color:var(--kmp-muted);display:block;margin-bottom:.25rem;">Song Request Role</label>
@@ -387,17 +448,21 @@
 
               <div class="kmp-controls">
                 <button type="button" class="kmp-btn kmp-btn-sm ${ms.autoplay ? 'is-active' : ''}" id="kmpAutoplayBtn" title="Toggle Autoplay">✨ Auto</button>
+                <button type="button" class="kmp-btn kmp-btn-sm" id="kmpSeekBackBtn" ${cur ? '' : 'disabled'} title="Seek Backward 15s">⏪ 15s</button>
                 <button type="button" class="kmp-btn" id="kmpPrevBtn" ${(ms.historyCount || 0) > 0 ? '' : 'disabled'} title="Previous Song">⏮️</button>
                 <button type="button" class="kmp-btn kmp-btn-play" id="kmpPlayToggleBtn" ${cur ? '' : 'disabled'} title="${ms.paused ? 'Resume' : 'Pause'}">${ms.paused || !cur ? '▶️' : '⏸️'}</button>
                 <button type="button" class="kmp-btn" id="kmpSkipBtn" ${cur || (ms.queue?.length || 0) > 0 ? '' : 'disabled'} title="Skip Song">⏭️</button>
+                <button type="button" class="kmp-btn kmp-btn-sm" id="kmpSeekFwdBtn" ${cur ? '' : 'disabled'} title="Seek Forward 15s">15s ⏩</button>
                 <button type="button" class="kmp-btn kmp-btn-danger" id="kmpStopBtn" ${cur ? '' : 'disabled'} title="Stop">⏹️</button>
                 <button type="button" class="kmp-btn kmp-btn-sm" id="kmpShuffleBtn" ${(ms.queue?.length || 0) > 1 ? '' : 'disabled'} title="Shuffle Queue">🔀</button>
-                <button type="button" class="kmp-btn kmp-btn-sm ${ms.loop && ms.loop !== 'off' ? 'is-active' : ''}" id="kmpLoopBtn" ${cur ? '' : 'disabled'} title="Cycle Repeat">🔁 ${escHtml((ms.loop || 'off').toUpperCase())}</button>
+                <button type="button" class="kmp-btn kmp-btn-sm ${ms.loop === 'track' ? 'is-active' : ''}" id="kmpLoopTrackBtn" ${cur ? '' : 'disabled'} title="Repeat Current Track">🔁 Track</button>
+                <button type="button" class="kmp-btn kmp-btn-sm ${ms.loop === 'queue' ? 'is-active' : ''}" id="kmpLoopQueueBtn" ${cur ? '' : 'disabled'} title="Repeat Queue">🔂 Queue</button>
+                <button type="button" class="kmp-btn kmp-btn-sm kmp-btn-danger" id="kmpDisconnectBtn" ${ms.voiceChannelName ? '' : 'disabled'} title="Disconnect / Leave VC">🔌 Leave</button>
               </div>
 
               <div class="kmp-volume-row">
                 <button type="button" class="kmp-btn kmp-btn-sm" id="kmpVolDownBtn" title="Volume -10%">🔉</button>
-                <input type="range" class="kmp-vol-range" id="kmpVolRange" min="0" max="100" value="${vol}" aria-label="Volume slider" />
+                <input type="range" class="kmp-vol-range" id="kmpVolRange" min="0" max="${Number(ms.maxVolume ?? 200)}" value="${vol}" aria-label="Volume slider" />
                 <button type="button" class="kmp-btn kmp-btn-sm" id="kmpVolUpBtn" title="Volume +10%">🔊</button>
                 <span class="kmp-vol-pct" id="kmpVolPct">${vol}%</span>
               </div>
@@ -447,11 +512,16 @@
       containerEl.querySelector('#kmpSkipBtn')?.addEventListener('click', () => apiMusic('skip'));
       containerEl.querySelector('#kmpPrevBtn')?.addEventListener('click', () => apiMusic('previous'));
       containerEl.querySelector('#kmpStopBtn')?.addEventListener('click', () => apiMusic('stop'));
+      containerEl.querySelector('#kmpDisconnectBtn')?.addEventListener('click', () => apiMusic('disconnect'));
       containerEl.querySelector('#kmpShuffleBtn')?.addEventListener('click', () => apiMusic('shuffle'));
-      containerEl.querySelector('#kmpLoopBtn')?.addEventListener('click', () => apiMusic('loop'));
+      containerEl.querySelector('#kmpSeekBackBtn')?.addEventListener('click', () => apiMusic('seekbackward', { delta: 15 }));
+      containerEl.querySelector('#kmpSeekFwdBtn')?.addEventListener('click', () => apiMusic('seekforward', { delta: 15 }));
+      containerEl.querySelector('#kmpLoopTrackBtn')?.addEventListener('click', () => apiMusic('loop', { mode: ms.loop === 'track' ? 'off' : 'track' }));
+      containerEl.querySelector('#kmpLoopQueueBtn')?.addEventListener('click', () => apiMusic('loop', { mode: ms.loop === 'queue' ? 'off' : 'queue' }));
       containerEl.querySelector('#kmpAutoplayBtn')?.addEventListener('click', () => apiMusic('autoplay', { enabled: !ms.autoplay }));
 
-      // Volume slider + +/- buttons
+      // Volume slider + +/- buttons (0–200% capped by maxVolume)
+      const maxVol = Number(ms.maxVolume ?? 200);
       const volSlider = containerEl.querySelector('#kmpVolRange');
       const volPct = containerEl.querySelector('#kmpVolPct');
       volSlider?.addEventListener('input', () => {
@@ -464,7 +534,7 @@
         apiMusic('volume', { volume: next });
       });
       containerEl.querySelector('#kmpVolUpBtn')?.addEventListener('click', () => {
-        const next = Math.min(100, Number(volSlider?.value ?? vol) + 10);
+        const next = Math.min(maxVol, Number(volSlider?.value ?? vol) + 10);
         apiMusic('volume', { volume: next });
       });
 

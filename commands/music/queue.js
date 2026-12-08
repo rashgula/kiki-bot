@@ -21,8 +21,10 @@ function buildQueueEmbed(guildId) {
   });
 }
 
-async function handleQueue(guild, member, replyFn) {
-  const mCfg = MusicEngine.getGuildMusicConfig(guild.id);
+async function handleQueue(guild, channelId, member, replyFn) {
+  const ctx = MusicEngine.checkCommandContext(guild, channelId, member, { checkVc: false });
+  if (!ctx.ok) return replyFn({ embeds: [KikiEmbed.error(ctx.title, ctx.message)], ephemeral: true });
+  const mCfg = ctx.mCfg;
   if (mCfg.stay247Enabled && mCfg.lockedChannelId && member.voice?.channelId !== mCfg.lockedChannelId) {
     const access = MusicEngine.checkVoiceAccess(guild, member);
     if (!access.ok) return replyFn({ embeds: [KikiEmbed.error('Voice Channel Required 🔊', access.message)], ephemeral: true });
@@ -35,12 +37,12 @@ module.exports = {
   category: 'music',
 
   async execute(interaction) {
-    await handleQueue(interaction.guild, interaction.member, p => interaction.reply(p));
+    await handleQueue(interaction.guild, interaction.channelId, interaction.member, p => interaction.reply(p));
   },
 
   name: 'queue',
   aliases: ['q', 'playlist'],
   async run(message) {
-    await handleQueue(message.guild, message.member, p => message.reply(p));
+    await handleQueue(message.guild, message.channel.id, message.member, p => message.reply(p));
   }
 };

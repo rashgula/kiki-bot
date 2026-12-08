@@ -15,11 +15,9 @@ function parseTimestamp(raw) {
   return NaN;
 }
 
-async function handleSeek(guild, member, rawInput, replyFn) {
-  const access = MusicEngine.checkVoiceAccess(guild, member);
-  if (!access.ok) return replyFn({ embeds: [KikiEmbed.error('Voice Channel Required 🔊', access.message)], ephemeral: true });
-  const djPerm = MusicEngine.checkDjPermission(guild, member);
-  if (!djPerm.ok) return replyFn({ embeds: [KikiEmbed.error('DJ Role Required 🎧', djPerm.message)], ephemeral: true });
+async function handleSeek(guild, channelId, member, rawInput, replyFn) {
+  const ctx = MusicEngine.checkCommandContext(guild, channelId, member, { checkVc: true, checkDj: true });
+  if (!ctx.ok) return replyFn({ embeds: [KikiEmbed.error(ctx.title, ctx.message)], ephemeral: true });
 
   const q = MusicEngine.getQueue(guild.id);
   if (!q || !q.current) return replyFn({ embeds: [KikiEmbed.warn('Nothing Playing', 'Abhi koi song play nahi ho raha!')], ephemeral: true });
@@ -45,12 +43,12 @@ module.exports = {
 
   async execute(interaction) {
     await interaction.deferReply();
-    await handleSeek(interaction.guild, interaction.member, interaction.options.getString('time'), p => interaction.editReply(p));
+    await handleSeek(interaction.guild, interaction.channelId, interaction.member, interaction.options.getString('time'), p => interaction.editReply(p));
   },
 
   name: 'seek',
   aliases: ['jumpto', 'forward'],
   async run(message, args) {
-    await handleSeek(message.guild, message.member, args[0], p => message.reply(p));
+    await handleSeek(message.guild, message.channel.id, message.member, args[0], p => message.reply(p));
   }
 };

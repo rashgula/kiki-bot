@@ -952,33 +952,57 @@ async function openVerifiedAudioStream(track, seekSeconds = 0) {
 
 const LYRICS_CACHE = new Map();
 
+function parseLrcTimestamps(lrcRaw) {
+  if (!lrcRaw || typeof lrcRaw !== 'string') return [];
+  const lines = [];
+  for (const rawLine of lrcRaw.split(/\r?\n/)) {
+    const matches = [...rawLine.matchAll(/\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g)];
+    if (!matches.length) continue;
+    const text = rawLine.replace(/\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/g, '').trim();
+    if (!text) continue;
+    for (const m of matches) {
+      const mins = parseInt(m[1], 10);
+      const secs = parseInt(m[2], 10);
+      const frac = m[3] ? parseInt(m[3].padEnd(3, '0').slice(0, 3), 10) / 1000 : 0;
+      lines.push({ timeSec: mins * 60 + secs + frac, text });
+    }
+  }
+  lines.sort((a, b) => a.timeSec - b.timeSec);
+  return lines;
+}
+
 async function fetchLyrics(title, artist = '') {
   const cleanTitle = cleanSearchTerm(title, '');
   const cleanArtist = String(artist || '').replace(/\b(vevo|official|topic|youtube|jiosaavn|soundcloud|spotify)\b/gi, '').trim();
-  if (!cleanTitle) return { found: false, error: 'Song title required for lyrics.' };
+  if (!cleanTitle) return { found: false, error: 'Lyrics not available for this song.' };
 
   const cacheKey = `${cleanTitle.toLowerCase()}::${cleanArtist.toLowerCase()}`;
   if (LYRICS_CACHE.has(cacheKey)) return LYRICS_CACHE.get(cacheKey);
 
   let result = null;
 
-  // 1. LRCLIB public lyrics API
+  // 1. LRCLIB public lyrics API (supports both synced LRC timestamps & plain text)
   const q = `${cleanTitle} ${cleanArtist}`.trim();
   const lrcRes = await largeHeaderFetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`, {
     headers: { 'User-Agent': BROWSER_UA }
   }).catch(() => null);
   if (lrcRes?.ok) {
     const list = await lrcRes.json().catch(() => []);
-    const hit = Array.isArray(list) ? list.find(x => x?.plainLyrics || x?.syncedLyrics) : null;
+    const hit = Array.isArray(list)
+      ? (list.find(x => x?.syncedLyrics) || list.find(x => x?.plainLyrics))
+      : null;
     if (hit) {
-      const text = hit.plainLyrics || String(hit.syncedLyrics || '').replace(/\[\d{2}:\d{2}(?:\.\d+)?\]\s*/g, '');
-      if (text.trim()) {
+      const syncedLines = hit.syncedLyrics ? parseLrcTimestamps(hit.syncedLyrics) : [];
+      const text = hit.plainLyrics || String(hit.syncedLyrics || '').replace(/\[\d{1,2}:\d{2}(?:\.\d+)?\]\s*/g, '');
+      if (text.trim() || syncedLines.length > 0) {
         result = {
           found: true,
           title: hit.trackName || cleanTitle,
-          artist: hit.artistName || cleanArtist || 'Unknown',
+          artist: hit.artistName || cleanArtist || 'Unknown Artist',
           source: 'LRCLIB',
-          lyrics: text.trim().slice(0, 8000)
+          synced: syncedLines.length > 0,
+          syncedLines,
+          lyrics: text.trim().slice(0, 12000)
         };
       }
     }
@@ -998,14 +1022,23 @@ async function fetchLyrics(title, artist = '') {
           title: cleanTitle,
           artist: cleanArtist,
           source: 'Lyrics.ovh',
-          lyrics: ovh.lyrics.trim().slice(0, 8000)
+          synced: false,
+          syncedLines: [],
+          lyrics: ovh.lyrics.trim().slice(0, 12000)
         };
       }
     }
   }
 
   if (!result) {
-    result = { found: false, title: cleanTitle, artist: cleanArtist, error: 'Is song ke lyrics available nahi hain.' };
+    result = {
+      found: false,
+      title: cleanTitle,
+      artist: cleanArtist,
+      synced: false,
+      syncedLines: [],
+      error: 'Lyrics not available for this song.'
+    };
   }
 
   if (LYRICS_CACHE.size >= 200) {
@@ -1075,6 +1108,7 @@ module.exports = {
   resolveAudiusTrack,
   searchTrackMetadata,
   openVerifiedAudioStream,
+  parseLrcTimestamps,
   fetchLyrics,
   findAutoplayTrack
 };

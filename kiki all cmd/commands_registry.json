@@ -1,7 +1,7 @@
 {
   "name": "kiki-commands-registry",
   "version": "2.2",
-  "updatedAt": 1796747749905,
+  "updatedAt": 1796749050694,
   "totalCommands": 1162,
   "builtTogetherModules": [
     {
@@ -975,7 +975,7 @@
         "name": "musicpanel",
         "file": "musicpanel.js",
         "category": "admin",
-        "description": "🎵 Open 24/7 Music Voice Channel Lock & Setup Panel",
+        "description": "🎵 Open Complete Music Control Panel, Auto Lyrics & 24/7 VC Settings",
         "aliases": [
           "mpanel",
           "music247",
@@ -9271,7 +9271,7 @@
         "name": "volume",
         "file": "volume.js",
         "category": "music",
-        "description": "🔊 Set the music playback volume (0-100)",
+        "description": "🔊 Set the music playback volume (0-200)",
         "aliases": [
           "vol"
         ],

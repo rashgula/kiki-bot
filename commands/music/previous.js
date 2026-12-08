@@ -3,11 +3,9 @@ const { SlashCommandBuilder } = require('discord.js');
 const KikiEmbed = require('../../utils/embed.js');
 const MusicEngine = require('../../utils/musicEngine.js');
 
-async function handlePrevious(guild, member, replyFn) {
-  const access = MusicEngine.checkVoiceAccess(guild, member);
-  if (!access.ok) return replyFn({ embeds: [KikiEmbed.error('Voice Channel Required 🔊', access.message)], ephemeral: true });
-  const djPerm = MusicEngine.checkDjPermission(guild, member);
-  if (!djPerm.ok) return replyFn({ embeds: [KikiEmbed.error('DJ Role Required 🎧', djPerm.message)], ephemeral: true });
+async function handlePrevious(guild, channelId, member, replyFn) {
+  const ctx = MusicEngine.checkCommandContext(guild, channelId, member, { checkVc: true, checkDj: true });
+  if (!ctx.ok) return replyFn({ embeds: [KikiEmbed.error(ctx.title, ctx.message)], ephemeral: true });
 
   const prev = await MusicEngine.previous(guild.id).catch(() => null);
   if (!prev) {
@@ -22,12 +20,12 @@ module.exports = {
 
   async execute(interaction) {
     await interaction.deferReply();
-    await handlePrevious(interaction.guild, interaction.member, p => interaction.editReply(p));
+    await handlePrevious(interaction.guild, interaction.channelId, interaction.member, p => interaction.editReply(p));
   },
 
   name: 'previous',
   aliases: ['prev', 'back'],
   async run(message) {
-    await handlePrevious(message.guild, message.member, p => message.reply(p));
+    await handlePrevious(message.guild, message.channel.id, message.member, p => message.reply(p));
   }
 };

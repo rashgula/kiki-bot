@@ -5,7 +5,10 @@ const MusicEngine = require('../../utils/musicEngine.js');
 const MusicSources = require('../../utils/musicSources.js');
 const config = require('../../config.js');
 
-async function handleLyrics(guild, queryArg, replyFn) {
+async function handleLyrics(guild, channelId, member, queryArg, replyFn) {
+  const ctx = MusicEngine.checkCommandContext(guild, channelId, member, { checkVc: false });
+  if (!ctx.ok) return replyFn({ embeds: [KikiEmbed.error(ctx.title, ctx.message)], ephemeral: true });
+
   let lyr;
   if (queryArg && queryArg.trim()) {
     lyr = await MusicSources.fetchLyrics(queryArg.trim(), '');
@@ -13,7 +16,7 @@ async function handleLyrics(guild, queryArg, replyFn) {
     lyr = await MusicEngine.getLyrics(guild.id);
   }
   if (!lyr?.found) {
-    return replyFn({ embeds: [KikiEmbed.warn('Lyrics Unavailable 🎤', lyr?.error || 'Is song ke lyrics nahi mile.')], ephemeral: true });
+    return replyFn({ embeds: [KikiEmbed.warn('Lyrics Unavailable 🎤', lyr?.error || 'Lyrics not available for this song.')], ephemeral: true });
   }
   return replyFn({
     embeds: [KikiEmbed.build({
@@ -34,12 +37,12 @@ module.exports = {
 
   async execute(interaction) {
     await interaction.deferReply();
-    await handleLyrics(interaction.guild, interaction.options.getString('song'), p => interaction.editReply(p));
+    await handleLyrics(interaction.guild, interaction.channelId, interaction.member, interaction.options.getString('song'), p => interaction.editReply(p));
   },
 
   name: 'lyrics',
   aliases: ['ly'],
   async run(message, args) {
-    await handleLyrics(message.guild, args.join(' '), p => message.reply(p));
+    await handleLyrics(message.guild, message.channel.id, message.member, args.join(' '), p => message.reply(p));
   }
 };

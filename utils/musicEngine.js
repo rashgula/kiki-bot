@@ -24,14 +24,15 @@ const KikiEmbed = require('./embed.js');
 const KIKI = require('./kiki.js');
 const config = require('../config.js');
 const MusicSources = require('./musicSources.js');
+const AutoLyrics = require('./autoLyrics.js');
 
 const queues = new Map(); // guildId -> GuildQueue
 const rejoinTimers = new Map(); // guildId -> timeout
 
-function clampVolume(vol, fallback = 80) {
+function clampVolume(vol, fallback = 80, maxVol = 200) {
   const num = Number(vol);
   if (!Number.isFinite(num)) return fallback;
-  return Math.max(0, Math.min(100, Math.round(num)));
+  return Math.max(0, Math.min(maxVol, Math.round(num)));
 }
 
 function getGuildMusicConfig(guildId) {
@@ -39,12 +40,27 @@ function getGuildMusicConfig(guildId) {
   const gData = cfg.guilds?.[guildId] || {};
   const lockedChannelId = gData.music_247_channel_id ? String(gData.music_247_channel_id) : '';
   const stay247Enabled = Boolean(gData.music_247_enabled && lockedChannelId);
+  const maxVolume = Math.max(50, Math.min(200, Math.round(Number(gData.music_max_volume ?? 200) || 200)));
+  const djRoles = [...new Set([
+    ...(Array.isArray(gData.music_dj_roles) ? gData.music_dj_roles.map(String) : []),
+    ...(gData.music_dj_role_id ? [String(gData.music_dj_role_id)] : [])
+  ].filter(Boolean))];
+  const djMode = gData.music_dj_mode !== undefined ? Boolean(gData.music_dj_mode) : djRoles.length > 0;
+  const lyricsChannelId = gData.music_lyrics_channel_id ? String(gData.music_lyrics_channel_id) : '';
   return {
     enabled: gData.music_enabled !== undefined ? Boolean(gData.music_enabled) : true,
-    defaultVolume: clampVolume(gData.music_default_volume ?? 80, 80),
-    djRoleId: gData.music_dj_role_id || '',
-    requestRoleId: gData.music_request_role_id || '',
+    maxVolume,
+    defaultVolume: clampVolume(gData.music_default_volume ?? 80, 80, maxVolume),
+    defaultLoop: ['off', 'track', 'queue'].includes(gData.music_default_loop) ? gData.music_default_loop : 'off',
+    djMode,
+    djRoles,
+    djRoleId: djRoles[0] || '',
+    requestRoleId: gData.music_request_role_id ? String(gData.music_request_role_id) : '',
+    allowedChannels: Array.isArray(gData.music_allowed_channels) ? gData.music_allowed_channels.map(String).filter(Boolean) : [],
     autoplay: Boolean(gData.music_autoplay),
+    lyricsEnabled: Boolean(gData.music_lyrics_enabled && lyricsChannelId),
+    lyricsChannelId,
+    lyricsSynced: gData.music_lyrics_synced !== undefined ? Boolean(gData.music_lyrics_synced) : true,
     stay247Enabled,
     lockedChannelId
   };
@@ -79,20 +95,65 @@ function checkRequestPermission(guild, member) {
   };
 }
 
+function checkMusicChannelAllowed(guild, channelId) {
+  if (!guild || !channelId) return { ok: true };
+  const mCfg = getGuildMusicConfig(guild.id);
+  if (!mCfg.allowedChannels.length) return { ok: true };
+  if (mCfg.allowedChannels.includes(String(channelId))) return { ok: true };
+  return {
+    ok: false,
+    message: `🎵 Music commands sirf allowed channel(s) me use kar sakte hain: ${mCfg.allowedChannels.map(id => `<#${id}>`).join(', ')}`
+  };
+}
+
 function checkDjPermission(guild, member) {
   if (!guild || !member) return { ok: false, message: 'Member not found.' };
   const mCfg = getGuildMusicConfig(guild.id);
-  if (!mCfg.djRoleId || isMemberAdminOrOwner(guild, member)) return { ok: true };
-  if (member.roles?.cache?.has(mCfg.djRoleId)) return { ok: true };
-  // If user is the only human listener in the active VC, allow control
+  if (!mCfg.djMode) return { ok: true };
+  if (isMemberAdminOrOwner(guild, member)) return { ok: true };
+  if (mCfg.djRoles.some(rid => member.roles?.cache?.has(rid))) return { ok: true };
   const q = queues.get(guild.id);
   const vc = q?.voiceChannelId ? guild.channels.cache.get(q.voiceChannelId) : member.voice?.channel;
   const humans = vc ? vc.members.filter(m => !m.user?.bot).size : 0;
   if (humans <= 1) return { ok: true };
+  const roleHint = mCfg.djRoles.length
+    ? mCfg.djRoles.map(id => `<@&${id}>`).join(' / ')
+    : 'DJ / Administrator';
   return {
     ok: false,
-    message: `Yeh music control use karne ke liye <@&${mCfg.djRoleId}> (DJ Role) chahiye!`
+    message: `DJ Mode ON hai! Yeh control use karne ke liye ${roleHint} role zaroori hai.`
   };
+}
+
+function checkCommandContext(guild, channelId, member, { checkVc = true, requireVcEvenWhenIdle = false, checkDj = false, checkRequest = false } = {}) {
+  if (!guild) return { ok: false, title: 'Error ❌', message: 'Server not found.' };
+  const mCfg = getGuildMusicConfig(guild.id);
+  if (!mCfg.enabled) {
+    return { ok: false, title: 'Music Disabled 🔴', message: 'Is server me Music Commands disabled hain. Admin `&musicpanel` se ON kar sakte hain.' };
+  }
+  const chCheck = checkMusicChannelAllowed(guild, channelId);
+  if (!chCheck.ok) {
+    return { ok: false, title: 'Music Channel Restricted 💬', message: chCheck.message };
+  }
+  if (checkVc) {
+    const vcCheck = checkVoiceAccess(guild, member, { requireVcEvenWhenIdle });
+    if (!vcCheck.ok) {
+      return { ok: false, title: 'Voice Channel Required 🔊', message: vcCheck.message };
+    }
+  }
+  if (checkRequest) {
+    const reqCheck = checkRequestPermission(guild, member);
+    if (!reqCheck.ok) {
+      return { ok: false, title: 'Permission Required 🎧', message: reqCheck.message };
+    }
+  }
+  if (checkDj) {
+    const djCheck = checkDjPermission(guild, member);
+    if (!djCheck.ok) {
+      return { ok: false, title: 'DJ Role Required 🎧', message: djCheck.message };
+    }
+  }
+  return { ok: true, mCfg };
 }
 
 function checkVoiceAccess(guild, member, { requireVcEvenWhenIdle = false } = {}) {
@@ -248,7 +309,7 @@ const MusicEngine = {
       current: null,
       currentResource: null,
       volume: mCfg.defaultVolume,
-      loop: 'off',
+      loop: mCfg.defaultLoop,
       autoplay: mCfg.autoplay,
       paused: false,
       startedAtMs: 0,
@@ -411,10 +472,14 @@ const MusicEngine = {
       inlineVolume: true
     });
     if (resource.volume) {
-      resource.volume.setVolume(Math.max(0, Math.min(1, queue.volume / 100)));
+      resource.volume.setVolume(Math.max(0, Math.min(2, queue.volume / 100)));
     }
     queue.currentResource = resource;
     queue.player.play(resource);
+
+    if (announce) {
+      AutoLyrics.onTrackStart(queue.guild, track, () => getPositionSeconds(queue)).catch(() => {});
+    }
 
     if (announce && queue.textChannel?.send) {
       queue.textChannel.send({
@@ -559,6 +624,7 @@ const MusicEngine = {
     }
     q.player.pause();
     q.paused = true;
+    AutoLyrics.pauseSync(guildId).catch(() => {});
     return true;
   },
 
@@ -568,6 +634,7 @@ const MusicEngine = {
     q.startedAtMs = Date.now();
     q.player.unpause();
     q.paused = false;
+    AutoLyrics.resumeSync(guildId).catch(() => {});
     return true;
   },
 
@@ -614,7 +681,15 @@ const MusicEngine = {
     q.suppressNextIdle = true;
     try { q.player.stop(true); } catch {}
     await this._playTrackNow(q, q.current, targetSec, { announce: false });
+    AutoLyrics.onSeek(guildId).catch(() => {});
     return targetSec;
+  },
+
+  async seekRelative(guildId, deltaSeconds) {
+    const q = queues.get(guildId);
+    if (!q || !q.current) return null;
+    const cur = getPositionSeconds(q);
+    return this.seek(guildId, Math.max(0, cur + Number(deltaSeconds || 0)));
   },
 
   shuffle(guildId) {
@@ -661,7 +736,8 @@ const MusicEngine = {
 
   setVolume(guildId, vol) {
     const q = queues.get(guildId);
-    const clean = clampVolume(vol, 80);
+    const mCfg = getGuildMusicConfig(guildId);
+    const clean = clampVolume(vol, 80, mCfg.maxVolume);
     if (!q) return null;
     q.volume = clean;
     if (q.currentResource?.volume) {
@@ -705,6 +781,7 @@ const MusicEngine = {
     const mCfg = getGuildMusicConfig(guildId);
     const keep247 = !forceLeave && mCfg.stay247Enabled && Boolean(mCfg.lockedChannelId);
     const q = queues.get(guildId);
+    AutoLyrics.cleanupMessages(guildId).catch(() => {});
 
     if (!q) {
       if (!keep247) {
@@ -734,6 +811,22 @@ const MusicEngine = {
     try { q.connection?.destroy(); } catch {}
     queues.delete(guildId);
     return true;
+  },
+
+  disconnect(guildId, { disable247 = false } = {}) {
+    const mCfg = getGuildMusicConfig(guildId);
+    if (mCfg.stay247Enabled && mCfg.lockedChannelId && !disable247) {
+      return { disconnected: false, lockedChannelId: mCfg.lockedChannelId };
+    }
+    if (disable247) {
+      const cfg = KIKI.loadConfig();
+      if (cfg.guilds?.[guildId]) {
+        cfg.guilds[guildId].music_247_enabled = false;
+        KIKI.saveConfig(cfg);
+      }
+    }
+    this.destroyQueue(guildId, { forceLeave: true });
+    return { disconnected: true };
   },
 
   handleVoiceStateUpdate(oldState, newState) {
@@ -863,6 +956,18 @@ const MusicEngine = {
       });
     }
 
+    if (customId === 'music_seekback' || customId === 'music_seekfwd') {
+      const delta = customId === 'music_seekfwd' ? 15 : -15;
+      const jumped = await this.seekRelative(guild.id, delta).catch(() => null);
+      if (jumped === null) {
+        return interaction.reply({ embeds: [KikiEmbed.warn('Seek Unavailable', 'Abhi koi song play nahi ho raha.')], ephemeral: true });
+      }
+      return interaction.reply({
+        embeds: [KikiEmbed.success(delta > 0 ? 'Seek Forward ⏩' : 'Seek Backward ⏪', `Jumped to **${MusicSources.formatTrackDuration(jumped)}**`)],
+        ephemeral: true
+      });
+    }
+
     if (customId === 'music_stop') {
       const mCfg = getGuildMusicConfig(guild.id);
       this.destroyQueue(guild.id);
@@ -916,16 +1021,27 @@ const MusicEngine = {
   getGuildPlayerState(guildId) {
     const q = queues.get(guildId);
     const mCfg = getGuildMusicConfig(guildId);
+    const baseCfg = {
+      enabled: mCfg.enabled,
+      stay247Enabled: mCfg.stay247Enabled,
+      lockedChannelId: mCfg.lockedChannelId,
+      autoplay: mCfg.autoplay,
+      defaultVolume: mCfg.defaultVolume,
+      maxVolume: mCfg.maxVolume,
+      defaultLoop: mCfg.defaultLoop,
+      djMode: mCfg.djMode,
+      djRoles: mCfg.djRoles,
+      djRoleId: mCfg.djRoleId,
+      requestRoleId: mCfg.requestRoleId,
+      allowedChannels: mCfg.allowedChannels,
+      lyricsEnabled: mCfg.lyricsEnabled,
+      lyricsChannelId: mCfg.lyricsChannelId,
+      lyricsSynced: mCfg.lyricsSynced
+    };
     if (!q) {
       return {
         active: false,
-        enabled: mCfg.enabled,
-        stay247Enabled: mCfg.stay247Enabled,
-        lockedChannelId: mCfg.lockedChannelId,
-        autoplay: mCfg.autoplay,
-        defaultVolume: mCfg.defaultVolume,
-        djRoleId: mCfg.djRoleId,
-        requestRoleId: mCfg.requestRoleId,
+        ...baseCfg,
         positionSec: 0,
         durationSec: 0,
         historyCount: 0,
@@ -933,7 +1049,7 @@ const MusicEngine = {
         current: null,
         queue: [],
         paused: false,
-        loop: 'off',
+        loop: mCfg.defaultLoop,
         volume: mCfg.defaultVolume,
         voiceChannelName: null
       };
@@ -941,13 +1057,7 @@ const MusicEngine = {
     const posSec = getPositionSeconds(q);
     return {
       active: Boolean(q.current || q.tracks.length > 0),
-      enabled: mCfg.enabled,
-      stay247Enabled: mCfg.stay247Enabled,
-      lockedChannelId: mCfg.lockedChannelId,
-      autoplay: q.autoplay,
-      defaultVolume: mCfg.defaultVolume,
-      djRoleId: mCfg.djRoleId,
-      requestRoleId: mCfg.requestRoleId,
+      ...baseCfg,
       voiceChannelId: q.voiceChannelId,
       voiceChannelName: q.voiceChannelName,
       paused: q.paused,
@@ -982,6 +1092,8 @@ const MusicEngine = {
 
   getGuildMusicConfig,
   getLockedVoiceChannel,
+  checkMusicChannelAllowed,
+  checkCommandContext,
   checkVoiceAccess,
   checkDjPermission,
   checkRequestPermission,
