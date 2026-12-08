@@ -1,12 +1,12 @@
-# 📜 KIKI • All Bot Commands Directory (1156+ Commands)
+# 📜 KIKI • All Bot Commands Directory (1157+ Commands)
 
 > Complete catalog of all commands loaded in KIKI Gothic Purple Bot.
 > Prefix: `&` | Slash: `/<command>`
-> Last Synchronized: 2/12/2026, 4:38:38 pm
+> Last Synchronized: 8/12/2026, 7:44:44 pm
 
 ═══════════════════════════════════════════════════════════════════
 
-## ⚙️ ADMIN (205 Commands)
+## ⚙️ ADMIN (206 Commands)
 
 | Command Name | Aliases | Type | Description |
 | :--- | :--- | :---: | :--- |
@@ -52,6 +52,7 @@
 | `log-channel-server` | `k-log-channel-server`, `logchannelserver` | `Prefix (&) + Slash (/)` | 📜 Set server settings change log destination |
 | `log-channel-voice` | `k-log-channel-voice`, `logchannelvoice`, `setvoicelog` | `Prefix (&) + Slash (/)` | 📜 Set voice connect and disconnect log channel |
 | `log-toggle-all` | `k-log-toggle-all`, `logtoggleall` | `Prefix (&) + Slash (/)` | ⚙️ Enable or disable all log categories |
+| `musicpanel` | `mpanel`, `music247`, `247panel`, `vc247` | `Prefix (&) + Slash (/)` | 🎵 Open 24/7 Music Voice Channel Lock & Setup Panel |
 | `noprefix` | `np`, `npx`, `npaccess` | `Prefix (&) + Slash (/)` | ⚡ Manage global & server No-Prefix permissions and time limits |
 | `poll-start-options` | `k-poll-start-options`, `pollstartoptions` | `Prefix (&) + Slash (/)` | 📊 Launch reaction voting poll with multiple choices |
 | `poll-start-simple` | `k-poll-start-simple`, `pollstartsimple` | `Prefix (&) + Slash (/)` | 📊 Launch reaction voting poll with yes/no |

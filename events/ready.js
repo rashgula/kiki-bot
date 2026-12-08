@@ -79,6 +79,13 @@ module.exports = {
       console.error(chalk.red('[VOICE MASTER INIT ERROR]'), e.message);
     }
 
+    // ── 3B. Auto-Join Locked 24/7 Music Voice Channels ───────────
+    try {
+      await require('../utils/musicEngine.js').init247(client);
+    } catch (e) {
+      console.error(chalk.red('[MUSIC 24/7 INIT ERROR]'), e.message);
+    }
+
     // ── 4. Initialize Invite Tracker Engine ──────────────────────
     try {
       await require('../utils/inviteTracker.js').init(client);

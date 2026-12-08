@@ -5,6 +5,13 @@ const MusicEngine = require('../../utils/musicEngine.js');
 const config = require('../../config.js');
 
 async function handlePlay(guild, member, channel, query, replyFn, editFn) {
+  const access = MusicEngine.checkVoiceAccess(guild, member, { requireVcEvenWhenIdle: true });
+  if (!access.ok) {
+    return replyFn({
+      embeds: [KikiEmbed.error('Voice Channel Required 🔊', access.message)],
+      ephemeral: true
+    });
+  }
   const vc = member.voice?.channel;
   if (!vc) {
     return replyFn({

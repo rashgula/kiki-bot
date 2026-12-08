@@ -17,7 +17,7 @@ const {
   entersState,
   getVoiceConnection
 } = require('@discordjs/voice');
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType } = require('discord.js');
 const chalk = require('chalk');
 const KikiEmbed = require('./embed.js');
 const KIKI = require('./kiki.js');
@@ -25,15 +25,67 @@ const config = require('../config.js');
 const MusicSources = require('./musicSources.js');
 
 const queues = new Map(); // guildId -> GuildQueue
+const rejoinTimers = new Map(); // guildId -> timeout
 
 function getGuildMusicConfig(guildId) {
   const cfg = KIKI.loadConfig();
   const gData = cfg.guilds?.[guildId] || {};
+  const lockedChannelId = gData.music_247_channel_id ? String(gData.music_247_channel_id) : '';
+  const stay247Enabled = Boolean(gData.music_247_enabled && lockedChannelId);
   return {
     enabled: gData.music_enabled !== undefined ? Boolean(gData.music_enabled) : true,
     defaultVolume: Math.max(5, Math.min(150, Number(gData.music_default_volume ?? 80))),
-    djRoleId: gData.music_dj_role_id || ''
+    djRoleId: gData.music_dj_role_id || '',
+    stay247Enabled,
+    lockedChannelId
   };
+}
+
+function getLockedVoiceChannel(guild) {
+  if (!guild) return null;
+  const mCfg = getGuildMusicConfig(guild.id);
+  if (!mCfg.stay247Enabled || !mCfg.lockedChannelId) return null;
+  const ch = guild.channels.cache.get(mCfg.lockedChannelId);
+  if (!ch) return null;
+  if (ch.type !== ChannelType.GuildVoice && ch.type !== ChannelType.GuildStageVoice) return null;
+  return ch;
+}
+
+function checkVoiceAccess(guild, member, { requireVcEvenWhenIdle = false } = {}) {
+  if (!guild) return { ok: false, message: 'Server not found.' };
+  const mCfg = getGuildMusicConfig(guild.id);
+  const memberVcId = member?.voice?.channelId || null;
+
+  if (mCfg.stay247Enabled && mCfg.lockedChannelId) {
+    if (memberVcId !== mCfg.lockedChannelId) {
+      return {
+        ok: false,
+        lockedChannelId: mCfg.lockedChannelId,
+        message:
+          `🎙️ **Voice Channel Locked (24/7 Music Mode)!**\n` +
+          `Main sirf <#${mCfg.lockedChannelId}> Voice Channel me baitha hoon aur kahin aur nahi ja sakta.\n` +
+          `Music sunne ya command chalane ke liye **<#${mCfg.lockedChannelId}>** Voice Channel join karo!`
+      };
+    }
+    return { ok: true, lockedChannelId: mCfg.lockedChannelId };
+  }
+
+  const q = queues.get(guild.id);
+  if (q?.voiceChannelId && memberVcId !== q.voiceChannelId) {
+    return {
+      ok: false,
+      lockedChannelId: q.voiceChannelId,
+      message: `Controls ya music commands use karne ke liye <#${q.voiceChannelId}> Voice Channel me join karo!`
+    };
+  }
+  if (requireVcEvenWhenIdle && !memberVcId) {
+    return {
+      ok: false,
+      lockedChannelId: null,
+      message: 'Gaana bajane ke liye pehle kisi **Voice Channel** me join karo!'
+    };
+  }
+  return { ok: true, lockedChannelId: null };
 }
 
 function buildControlsRow(paused = false, loop = 'off') {
@@ -168,13 +220,23 @@ const MusicEngine = {
             entersState(conn, VoiceConnectionStatus.Connecting, 5000)
           ]);
         } catch {
-          this.destroyQueue(queue.guildId);
+          const mCfg = getGuildMusicConfig(queue.guildId);
+          if (mCfg.stay247Enabled && mCfg.lockedChannelId) {
+            this._schedule247Rejoin(queue.guild, 2000);
+          } else {
+            this.destroyQueue(queue.guildId, { forceLeave: true });
+          }
         }
       });
 
       conn.on(VoiceConnectionStatus.Destroyed, () => {
-        if (queues.get(queue.guildId)?.connection === conn) {
-          queues.delete(queue.guildId);
+        const cur = queues.get(queue.guildId);
+        if (cur?.connection === conn) {
+          cur.connection = null;
+          const mCfg = getGuildMusicConfig(queue.guildId);
+          if (!mCfg.stay247Enabled || !mCfg.lockedChannelId) {
+            queues.delete(queue.guildId);
+          }
         }
       });
     }
@@ -187,6 +249,50 @@ const MusicEngine = {
     return conn;
   },
 
+  _schedule247Rejoin(guild, delayMs = 1500) {
+    if (!guild) return;
+    if (rejoinTimers.has(guild.id)) return;
+    const t = setTimeout(async () => {
+      rejoinTimers.delete(guild.id);
+      await this.join247Channel(guild).catch(() => {});
+    }, delayMs);
+    if (typeof t.unref === 'function') t.unref();
+    rejoinTimers.set(guild.id, t);
+  },
+
+  async join247Channel(guild, explicitChannel = null) {
+    if (!guild) return { joined: false, reason: 'Guild not found' };
+    const mCfg = getGuildMusicConfig(guild.id);
+    const vc = explicitChannel || getLockedVoiceChannel(guild);
+    if (!vc) return { joined: false, reason: '24/7 Voice Channel not configured or missing' };
+
+    let queue = queues.get(guild.id);
+    if (!queue) {
+      queue = this._createGuildQueue(guild, vc, null);
+    }
+    if (queue.idleTimer) {
+      clearTimeout(queue.idleTimer);
+      queue.idleTimer = null;
+    }
+    await this._ensureConnection(queue, vc);
+    return { joined: true, channel: vc, lockedChannelId: mCfg.lockedChannelId || vc.id };
+  },
+
+  async init247(client) {
+    if (!client?.guilds?.cache) return;
+    let joinedCount = 0;
+    for (const guild of client.guilds.cache.values()) {
+      const mCfg = getGuildMusicConfig(guild.id);
+      if (mCfg.stay247Enabled && mCfg.lockedChannelId) {
+        const res = await this.join247Channel(guild).catch(() => ({ joined: false }));
+        if (res.joined) joinedCount++;
+      }
+    }
+    if (joinedCount > 0) {
+      console.log(chalk.magenta(`  🎧 [MUSIC 24/7] Auto-joined ${joinedCount} locked 24/7 Voice Channel(s).`));
+    }
+  },
+
   async _playNext(queue) {
     if (queue.idleTimer) {
       clearTimeout(queue.idleTimer);
@@ -197,10 +303,14 @@ const MusicEngine = {
     if (!nextTrack) {
       queue.current = null;
       queue.paused = false;
+      const mCfg = getGuildMusicConfig(queue.guildId);
+      if (mCfg.stay247Enabled && mCfg.lockedChannelId === queue.voiceChannelId) {
+        return null; // Stay connected 24/7 in locked VC!
+      }
       queue.idleTimer = setTimeout(() => {
         const q = queues.get(queue.guildId);
         if (q && !q.current && q.tracks.length === 0) {
-          this.destroyQueue(queue.guildId);
+          this.destroyQueue(queue.guildId, { forceLeave: true });
         }
       }, 3 * 60 * 1000);
       return null;
@@ -249,6 +359,12 @@ const MusicEngine = {
     const mCfg = getGuildMusicConfig(guild.id);
     if (!mCfg.enabled) {
       throw new Error('Is server me Music System Dashboard se disabled hai.');
+    }
+
+    if (mCfg.stay247Enabled && mCfg.lockedChannelId) {
+      if (!voiceChannel || voiceChannel.id !== mCfg.lockedChannelId) {
+        throw new Error(`Main sirf <#${mCfg.lockedChannelId}> Voice Channel me 24/7 locked hoon — kisi aur VC me nahi ja sakta! Pehle <#${mCfg.lockedChannelId}> join karo.`);
+      }
     }
 
     const track = await this.searchTrack(query, requestedBy);
@@ -332,17 +448,32 @@ const MusicEngine = {
     return q.loop;
   },
 
-  destroyQueue(guildId) {
+  destroyQueue(guildId, { forceLeave = false } = {}) {
+    const mCfg = getGuildMusicConfig(guildId);
+    const keep247 = !forceLeave && mCfg.stay247Enabled && Boolean(mCfg.lockedChannelId);
     const q = queues.get(guildId);
+
     if (!q) {
-      const orphan = getVoiceConnection(guildId);
-      if (orphan) try { orphan.destroy(); } catch {}
+      if (!keep247) {
+        const orphan = getVoiceConnection(guildId);
+        if (orphan) try { orphan.destroy(); } catch {}
+      }
       return false;
     }
-    if (q.idleTimer) clearTimeout(q.idleTimer);
+    if (q.idleTimer) {
+      clearTimeout(q.idleTimer);
+      q.idleTimer = null;
+    }
     q.tracks = [];
     q.current = null;
+    q.currentResource = null;
+    q.paused = false;
     try { q.player.stop(true); } catch {}
+
+    if (keep247) {
+      return true;
+    }
+
     try { q.connection?.destroy(); } catch {}
     queues.delete(guildId);
     return true;
@@ -351,12 +482,26 @@ const MusicEngine = {
   handleVoiceStateUpdate(oldState, newState) {
     const guild = oldState.guild || newState.guild;
     if (!guild) return;
+
+    const mCfg = getGuildMusicConfig(guild.id);
+    const botId = guild.members.me?.id || guild.client?.user?.id;
+
+    // Enforce 24/7 VC Lock if bot itself is disconnected or moved to another VC
+    if (mCfg.stay247Enabled && mCfg.lockedChannelId) {
+      if (botId && (newState.id === botId || oldState.id === botId)) {
+        if (newState.channelId !== mCfg.lockedChannelId) {
+          this._schedule247Rejoin(guild, 1500);
+        }
+      }
+      return; // Never auto-disconnect when listeners === 0 in 24/7 mode
+    }
+
     const q = queues.get(guild.id);
     if (!q || !q.voiceChannelId) return;
 
     const vc = guild.channels.cache.get(q.voiceChannelId);
     if (!vc) {
-      this.destroyQueue(guild.id);
+      this.destroyQueue(guild.id, { forceLeave: true });
       return;
     }
 
@@ -369,7 +514,7 @@ const MusicEngine = {
           const freshVc = guild.channels.cache.get(cur.voiceChannelId);
           const freshListeners = freshVc ? freshVc.members.filter(m => !m.user?.bot).size : 0;
           if (freshListeners === 0) {
-            this.destroyQueue(guild.id);
+            this.destroyQueue(guild.id, { forceLeave: true });
           }
         }, 15000);
       }
@@ -386,18 +531,25 @@ const MusicEngine = {
     if (!guild || !member) return;
 
     const q = queues.get(guild.id);
-    if (!q) {
+    if (!q || (!q.current && q.tracks.length === 0 && customId !== 'music_queue')) {
+      const mCfg = getGuildMusicConfig(guild.id);
+      const hint = mCfg.stay247Enabled && mCfg.lockedChannelId
+        ? `Abhi koi song nahi chal raha! <#${mCfg.lockedChannelId}> me join karke \`&play <song name>\` chalayein.`
+        : 'Abhi koi song nahi chal raha hai! `&play <song name>` use karein.';
       return interaction.reply({
-        embeds: [KikiEmbed.warn('No Active Player 🎵', 'Abhi koi song nahi chal raha hai! `&play <song name>` use karein.')],
+        embeds: [KikiEmbed.warn('No Active Player 🎵', hint)],
         ephemeral: true
       });
     }
 
-    if (customId !== 'music_queue' && member.voice?.channelId !== q.voiceChannelId) {
-      return interaction.reply({
-        embeds: [KikiEmbed.error('Same VC Required 🔊', `Controls use karne ke liye aapko <#${q.voiceChannelId}> me hona hoga!`)],
-        ephemeral: true
-      });
+    if (customId !== 'music_queue') {
+      const access = checkVoiceAccess(guild, member);
+      if (!access.ok) {
+        return interaction.reply({
+          embeds: [KikiEmbed.error('Voice Channel Required 🔊', access.message)],
+          ephemeral: true
+        });
+      }
     }
 
     if (customId === 'music_toggle') {
@@ -419,9 +571,13 @@ const MusicEngine = {
     }
 
     if (customId === 'music_stop') {
+      const mCfg = getGuildMusicConfig(guild.id);
       this.destroyQueue(guild.id);
+      const msg = mCfg.stay247Enabled && mCfg.lockedChannelId
+        ? `Music band kar diya aur queue clear ho gayi! *(24/7 Lock ON hai, KIKI <#${mCfg.lockedChannelId}> me hi rahega.)*`
+        : 'Playback band kar diya aur VC chhod diya.';
       return interaction.reply({
-        embeds: [KikiEmbed.warn('Music Stopped ⏹️', 'Playback band kar diya aur VC chhod diya.')]
+        embeds: [KikiEmbed.warn('Music Stopped ⏹️', msg)]
       });
     }
 
@@ -455,6 +611,8 @@ const MusicEngine = {
       return {
         active: false,
         enabled: mCfg.enabled,
+        stay247Enabled: mCfg.stay247Enabled,
+        lockedChannelId: mCfg.lockedChannelId,
         defaultVolume: mCfg.defaultVolume,
         djRoleId: mCfg.djRoleId,
         current: null,
@@ -468,6 +626,8 @@ const MusicEngine = {
     return {
       active: Boolean(q.current || q.tracks.length > 0),
       enabled: mCfg.enabled,
+      stay247Enabled: mCfg.stay247Enabled,
+      lockedChannelId: mCfg.lockedChannelId,
       defaultVolume: mCfg.defaultVolume,
       djRoleId: mCfg.djRoleId,
       voiceChannelId: q.voiceChannelId,
@@ -493,6 +653,9 @@ const MusicEngine = {
     };
   },
 
+  getGuildMusicConfig,
+  getLockedVoiceChannel,
+  checkVoiceAccess,
   buildNowPlayingEmbed,
   buildControlsRow
 };

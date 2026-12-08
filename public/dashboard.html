@@ -793,11 +793,15 @@
           <hr style="border:none;border-top:1px solid var(--line);margin:1.2rem 0;" />
           <div style="display:grid;gap:.9rem;margin-bottom:1.1rem;">
             <label class="dash-row-toggle"><div><b>Enable Music System</b><small>Allow members to use &amp;play, &amp;skip, &amp;queue</small></div><input class="dash-switch" type="checkbox" id="f_music_en" ${s.music_enabled !== false ? 'checked' : ''} /></label>
+            <label class="dash-row-toggle"><div><b>24/7 Music VC Lock</b><small>Bot stays 24/7 in the locked VC below and ignores other VCs</small></div><input class="dash-switch" type="checkbox" id="f_music_247" ${s.music_247_enabled ? 'checked' : ''} /></label>
+            <div class="dash-field"><label>24/7 Locked Voice Channel</label><select class="dash-select" id="f_music_247_ch">${optList(ch.voice, s.music_247_channel_id || '', '— Select 24/7 Voice Channel —')}</select></div>
             <div class="dash-field"><label>Default Volume (5-150%)</label><input class="dash-input" type="number" min="5" max="150" id="f_music_vol" value="${escHtml(s.music_default_volume || 80)}" /></div>
             <div class="dash-field"><label>Optional DJ Role</label><select class="dash-select" id="f_music_dj">${optList(roles, s.music_dj_role_id, '— Everyone Can Use —')}</select></div>
           </div>
           <button class="wg-btn wg-btn-ghost" onclick="saveSettings({
             music_enabled: document.getElementById('f_music_en').checked,
+            music_247_enabled: document.getElementById('f_music_247').checked,
+            music_247_channel_id: document.getElementById('f_music_247_ch').value,
             music_default_volume: Number(document.getElementById('f_music_vol').value || 80),
             music_dj_role_id: document.getElementById('f_music_dj').value
           })">Save Music Preferences</button>

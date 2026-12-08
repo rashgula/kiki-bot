@@ -92,6 +92,15 @@ module.exports = {
       }
     }
 
+    // ── 24/7 Music & VC Lock Panel Interactions ──────────────────
+    if (interaction.customId && interaction.customId.startsWith('mp_')) {
+      const mpHandler = require('../commands/admin/musicpanel.js');
+      if (mpHandler.handleInteraction) {
+        await mpHandler.handleInteraction(interaction, client);
+        return;
+      }
+    }
+
     // ── Member Leave & Goodbye Panel Interactions ───────────────
     if (interaction.customId && interaction.customId.startsWith('lp_')) {
       const lpHandler = require('../commands/admin/leavepanel.js');

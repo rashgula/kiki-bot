@@ -1,8 +1,8 @@
 {
   "name": "kiki-commands-registry",
   "version": "2.2",
-  "updatedAt": 1796209718282,
-  "totalCommands": 1156,
+  "updatedAt": 1796739284592,
+  "totalCommands": 1157,
   "builtTogetherModules": [
     {
       "module": "Automated Level Roles System (5 - 50)",
@@ -967,6 +967,20 @@
         "aliases": [
           "k-log-toggle-all",
           "logtoggleall"
+        ],
+        "isSlash": true,
+        "isPrefix": true
+      },
+      {
+        "name": "musicpanel",
+        "file": "musicpanel.js",
+        "category": "admin",
+        "description": "🎵 Open 24/7 Music Voice Channel Lock & Setup Panel",
+        "aliases": [
+          "mpanel",
+          "music247",
+          "247panel",
+          "vc247"
         ],
         "isSlash": true,
         "isPrefix": true
@@ -14469,6 +14483,6 @@
         "isPrefix": true
       }
     ],
-    "_total": 1156
+    "_total": 1157
   }
 }

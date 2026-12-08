@@ -3,6 +3,14 @@ const { SlashCommandBuilder } = require('discord.js');
 const KikiEmbed = require('../../utils/embed.js');
 const MusicEngine = require('../../utils/musicEngine.js');
 
+async function handleLoop(guild, member, mode, replyFn) {
+  const access = MusicEngine.checkVoiceAccess(guild, member);
+  if (!access.ok) return replyFn({ embeds: [KikiEmbed.error('Voice Channel Required 🔊', access.message)], ephemeral: true });
+  const next = MusicEngine.setLoop(guild.id, mode);
+  if (!next) return replyFn({ embeds: [KikiEmbed.warn('Not Playing', 'Abhi koi song play nahi ho raha!')], ephemeral: true });
+  return replyFn({ embeds: [KikiEmbed.success('Loop Updated 🔁', `Loop mode ab **${next.toUpperCase()}** par set hai!`)] });
+}
+
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('loop')
@@ -16,9 +24,7 @@ module.exports = {
 
   async execute(interaction) {
     const mode = interaction.options.getString('mode');
-    const next = MusicEngine.setLoop(interaction.guild.id, mode);
-    if (!next) return interaction.reply({ embeds: [KikiEmbed.warn('Not Playing', 'Abhi koi song play nahi ho raha!')], ephemeral: true });
-    await interaction.reply({ embeds: [KikiEmbed.success('Loop Updated 🔁', `Loop mode ab **${next.toUpperCase()}** par set hai!`)] });
+    await handleLoop(interaction.guild, interaction.member, mode, p => interaction.reply(p));
   },
 
   name: 'loop',
@@ -26,8 +32,6 @@ module.exports = {
   async run(message, args) {
     const arg = (args[0] || '').toLowerCase();
     const mode = ['off', 'track', 'queue'].includes(arg) ? arg : null;
-    const next = MusicEngine.setLoop(message.guild.id, mode);
-    if (!next) return message.reply({ embeds: [KikiEmbed.warn('Not Playing', 'Abhi koi song play nahi ho raha!')] });
-    await message.reply({ embeds: [KikiEmbed.success('Loop Updated 🔁', `Loop mode ab **${next.toUpperCase()}** par set hai!`)] });
+    await handleLoop(message.guild, message.member, mode, p => message.reply(p));
   }
 };

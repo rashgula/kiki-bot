@@ -3,6 +3,14 @@ const { SlashCommandBuilder } = require('discord.js');
 const KikiEmbed = require('../../utils/embed.js');
 const MusicEngine = require('../../utils/musicEngine.js');
 
+async function handleVolume(guild, member, val, replyFn) {
+  const access = MusicEngine.checkVoiceAccess(guild, member);
+  if (!access.ok) return replyFn({ embeds: [KikiEmbed.error('Voice Channel Required 🔊', access.message)], ephemeral: true });
+  const clean = MusicEngine.setVolume(guild.id, val);
+  if (!clean) return replyFn({ embeds: [KikiEmbed.warn('Not Playing', 'Abhi koi song play nahi ho raha!')], ephemeral: true });
+  return replyFn({ embeds: [KikiEmbed.success('Volume Updated 🔊', `Player volume **${clean}%** par set ho gaya!`)] });
+}
+
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('volume')
@@ -13,9 +21,7 @@ module.exports = {
 
   async execute(interaction) {
     const val = interaction.options.getInteger('level');
-    const clean = MusicEngine.setVolume(interaction.guild.id, val);
-    if (!clean) return interaction.reply({ embeds: [KikiEmbed.warn('Not Playing', 'Abhi koi song play nahi ho raha!')], ephemeral: true });
-    await interaction.reply({ embeds: [KikiEmbed.success('Volume Updated 🔊', `Player volume **${clean}%** par set ho gaya!`)] });
+    await handleVolume(interaction.guild, interaction.member, val, p => interaction.reply(p));
   },
 
   name: 'volume',
@@ -25,8 +31,6 @@ module.exports = {
     if (isNaN(val) || val < 1 || val > 150) {
       return message.reply({ embeds: [KikiEmbed.warn('Invalid Volume', 'Usage: `&volume <1-150>` (e.g. `&volume 80`)')] });
     }
-    const clean = MusicEngine.setVolume(message.guild.id, val);
-    if (!clean) return message.reply({ embeds: [KikiEmbed.warn('Not Playing', 'Abhi koi song play nahi ho raha!')] });
-    await message.reply({ embeds: [KikiEmbed.success('Volume Updated 🔊', `Player volume **${clean}%** par set ho gaya!`)] });
+    await handleVolume(message.guild, message.member, val, p => message.reply(p));
   }
 };

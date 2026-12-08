@@ -568,6 +568,8 @@ function buildEditableGuildDetails(guild, cfg, canOwnerControls) {
       level_channel_id: gData.level_channel_id || cfg.level_channel_id || '',
       level_stack_roles: Boolean(gData.level_stack_roles ?? cfg.level_stack_roles ?? true),
       music_enabled: gData.music_enabled !== undefined ? Boolean(gData.music_enabled) : true,
+      music_247_enabled: Boolean(gData.music_247_enabled),
+      music_247_channel_id: gData.music_247_channel_id || '',
       music_default_volume: Number(gData.music_default_volume ?? 80),
       music_dj_role_id: gData.music_dj_role_id || '',
       security_log_channel_id: gData.security_log_channel_id || cfg.security_log_channel_id || '',
@@ -1262,14 +1264,22 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
           if (!query) return sendJson(res, 400, { error: 'Enter a song name or YouTube URL.' }), true;
 
           const member = guild.members.cache.get(session.discordId) || await guild.members.fetch(session.discordId).catch(() => null);
+          const mCfg = MusicEngine.getGuildMusicConfig(guild.id);
           let targetVc = null;
-          if (body.voiceChannelId) {
-            targetVc = guild.channels.cache.get(String(body.voiceChannelId));
+          if (mCfg.stay247Enabled && mCfg.lockedChannelId) {
+            targetVc = MusicEngine.getLockedVoiceChannel(guild);
+            if (!targetVc) {
+              return sendJson(res, 400, { error: '24/7 locked voice channel not found in server.' }), true;
+            }
+          } else {
+            if (body.voiceChannelId) {
+              targetVc = guild.channels.cache.get(String(body.voiceChannelId));
+            }
+            if (!targetVc && member?.voice?.channel) {
+              targetVc = member.voice.channel;
+            }
           }
-          if (!targetVc && member?.voice?.channel) {
-            targetVc = member.voice.channel;
-          }
-          if (!targetVc || targetVc.type !== ChannelType.GuildVoice) {
+          if (!targetVc || (targetVc.type !== ChannelType.GuildVoice && targetVc.type !== ChannelType.GuildStageVoice)) {
             return sendJson(res, 400, { error: 'Select a Voice Channel or join one in Discord first!' }), true;
           }
 
@@ -1321,11 +1331,19 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         if (typeof body.leave_message === 'string') gData.leave_message = body.leave_message.slice(0, 1000);
 
         const boolFields = [
-          'voice_master_enabled', 'deaf_mover_enabled', 'music_enabled',
+          'voice_master_enabled', 'deaf_mover_enabled', 'music_enabled', 'music_247_enabled',
           'chat_xp_enabled', 'chat_level_alerts', 'level_stack_roles'
         ];
         for (const bf of boolFields) {
           if (typeof body[bf] === 'boolean') gData[bf] = body[bf];
+        }
+        if (body.music_247_channel_id !== undefined) {
+          gData.music_247_channel_id = body.music_247_channel_id ? String(body.music_247_channel_id).trim() : null;
+        }
+        if (gData.music_247_enabled && gData.music_247_channel_id) {
+          MusicEngine.join247Channel(guild).catch(() => {});
+        } else if (body.music_247_enabled === false) {
+          MusicEngine.destroyQueue(guild.id, { forceLeave: true });
         }
         if (body.music_default_volume !== undefined) {
           gData.music_default_volume = Math.max(5, Math.min(150, parseInt(body.music_default_volume, 10) || 80));
