@@ -1,174 +1,1461 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="obsidian">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KIKI Commands | Browse All 1,143+ Bot Commands</title>
+  <title>KIKI Command Codex | Explore 1,160+ Bot Commands</title>
   <link rel="icon" href="/favicon.png?v=3" type="image/png" />
-  <link rel="stylesheet" href="/styles/kiki.css?v=3" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
-    .cmd-controls {
-      display: grid; grid-template-columns: 1fr auto; gap: 1rem; margin: 2rem 0 1.2rem;
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root, html[data-theme="obsidian"] {
+      --bg-page: #0a080d;
+      --bg-panel: #120f17;
+      --bg-panel-2: #181420;
+      --bg-panel-hover: #1e1828;
+      --bg-drawer: #0e0b13;
+      --ink-1: #f7f1eb;
+      --ink-2: #c0b5ab;
+      --ink-3: #83776f;
+      --border: rgba(247, 241, 235, 0.085);
+      --border-hover: rgba(241, 102, 78, 0.34);
+      --coral: #f1664e;
+      --coral-soft: rgba(241, 102, 78, 0.14);
+      --coral-border: rgba(241, 102, 78, 0.32);
+      --violet: #a855f7;
+      --violet-soft: rgba(168, 85, 247, 0.14);
+      --violet-border: rgba(168, 85, 247, 0.3);
+      --mint: #4ade80;
+      --mint-soft: rgba(74, 222, 128, 0.12);
+      --nav-glass: rgba(12, 9, 16, 0.82);
+      --shadow-card: 0 14px 36px -18px rgba(0, 0, 0, 0.72);
+      --shadow-glow: 0 0 0 1px rgba(241, 102, 78, 0.25), 0 18px 42px -20px rgba(241, 102, 78, 0.28);
+      --dot-grid: rgba(247, 241, 235, 0.045);
     }
-    .cmd-pills { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.8rem; }
-    .cmd-pill {
-      border: 1px solid var(--line); background: #fffdf9; color: var(--ink-2);
-      border-radius: 99px; padding: .45rem .9rem; font-size: .82rem; font-weight: 600;
-      cursor: pointer; transition: all .2s var(--ease);
+
+    html[data-theme="cream"] {
+      --bg-page: #fdf8f2;
+      --bg-panel: #ffffff;
+      --bg-panel-2: #f8f1e8;
+      --bg-panel-hover: #f3e8db;
+      --bg-drawer: #faf4ec;
+      --ink-1: #231915;
+      --ink-2: #5b4c43;
+      --ink-3: #84746a;
+      --border: rgba(35, 25, 21, 0.1);
+      --border-hover: rgba(241, 102, 78, 0.42);
+      --coral: #e4553c;
+      --coral-soft: rgba(228, 85, 60, 0.11);
+      --coral-border: rgba(228, 85, 60, 0.32);
+      --violet: #7c3aed;
+      --violet-soft: rgba(124, 58, 237, 0.1);
+      --violet-border: rgba(124, 58, 237, 0.26);
+      --mint: #15803d;
+      --mint-soft: rgba(21, 128, 61, 0.1);
+      --nav-glass: rgba(253, 248, 242, 0.88);
+      --shadow-card: 0 12px 30px -18px rgba(48, 28, 18, 0.16);
+      --shadow-glow: 0 0 0 1px rgba(228, 85, 60, 0.24), 0 16px 36px -18px rgba(228, 85, 60, 0.22);
+      --dot-grid: rgba(35, 25, 21, 0.045);
     }
-    .cmd-pill:hover, .cmd-pill.is-active {
-      background: var(--coral); color: #fff; border-color: var(--coral);
+
+    :root {
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-serif: 'Instrument Serif', Georgia, serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+      --ease: cubic-bezier(0.16, 1, 0.3, 1);
     }
-    .cmd-grid {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: .9rem;
+
+    html, body {
+      min-height: 100vh;
+      background: var(--bg-page);
+      color: var(--ink-1);
+      font-family: var(--font-sans);
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      transition: background 0.25s ease, color 0.25s ease;
     }
-    .cmd-card {
-      background: #fffdf9; border: 1px solid var(--line); border-radius: 18px;
-      padding: 1.1rem 1.2rem; box-shadow: var(--sh-1); display: flex; flex-direction: column; gap: .55rem;
-      transition: transform .25s var(--ease), box-shadow .25s var(--ease);
+
+    /* Ambient Layer */
+    .codex-aura {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(60% 42% at 18% 0%, var(--coral-soft), transparent 65%),
+        radial-gradient(50% 40% at 88% 12%, var(--violet-soft), transparent 65%);
     }
-    .cmd-card:hover { transform: translateY(-3px); box-shadow: var(--sh-2); }
-    .cmd-top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
-    .cmd-name {
-      font-family: var(--mono); font-size: .95rem; font-weight: 700; color: var(--ink);
+    .codex-mesh {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+      background-size: 26px 26px;
+      mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.4) 65%, transparent 100%);
+      -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.4) 65%, transparent 100%);
+    }
+
+    /* Top Header */
+    .codex-nav-wrap {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background: var(--nav-glass);
+      border-bottom: 1px solid var(--border);
+    }
+    .codex-nav {
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 0.78rem 1.4rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .codex-brand {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      text-decoration: none;
+      color: var(--ink-1);
+      font-weight: 800;
+      font-size: 1.08rem;
+      letter-spacing: -0.02em;
+      flex-shrink: 0;
+    }
+    .codex-brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--coral);
+    }
+    .codex-brand-tag {
+      font-family: var(--font-mono);
+      font-size: 0.64rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      padding: 0.16rem 0.48rem;
+      border-radius: 99px;
+      background: var(--coral-soft);
+      color: var(--coral);
+      border: 1px solid var(--coral-border);
+    }
+    .codex-links {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      flex-wrap: wrap;
+    }
+    .codex-link {
+      text-decoration: none;
+      color: var(--ink-2);
+      font-size: 0.85rem;
+      font-weight: 600;
+      padding: 0.42rem 0.78rem;
+      border-radius: 99px;
+      transition: color 0.18s ease, background 0.18s ease;
+    }
+    .codex-link:hover { color: var(--ink-1); background: var(--bg-panel-2); }
+    .codex-link.is-active {
+      color: var(--coral);
+      background: var(--coral-soft);
+    }
+    .codex-nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      flex-shrink: 0;
+    }
+    .btn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+      padding: 0.48rem 0.92rem;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--ink-1);
+      font-family: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: transform 0.18s var(--ease), border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+    }
+    .btn-pill:hover {
+      border-color: var(--border-hover);
+      transform: translateY(-1px);
+    }
+    .btn-pill-coral {
+      background: linear-gradient(135deg, var(--coral), #e0475c);
+      border-color: transparent;
+      color: #fff;
+      box-shadow: 0 8px 22px -10px rgba(241, 102, 78, 0.75);
+    }
+    .btn-pill-coral:hover {
+      border-color: transparent;
+      box-shadow: 0 10px 26px -8px rgba(241, 102, 78, 0.9);
+    }
+
+    /* Main Shell */
+    .codex-shell {
+      position: relative;
+      z-index: 1;
+      max-width: 1380px;
+      margin: 0 auto;
+      padding: 1.65rem 1.4rem 3.5rem;
+    }
+
+    /* Hero Banner */
+    .codex-hero {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 1.25rem;
+      margin-bottom: 1.5rem;
+      padding: 1.35rem 1.5rem;
+      border-radius: 22px;
+      background: linear-gradient(135deg, var(--bg-panel) 0%, var(--bg-panel-2) 100%);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-card);
+    }
+    .codex-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--coral);
+      margin-bottom: 0.42rem;
+    }
+    .codex-title {
+      font-size: clamp(1.85rem, 3.8vw, 2.75rem);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.08;
+    }
+    .codex-title em {
+      font-family: var(--font-serif);
+      font-weight: 400;
+      font-style: italic;
+      color: var(--coral);
+      font-size: 1.12em;
+    }
+    .codex-sub {
+      margin-top: 0.45rem;
+      color: var(--ink-2);
+      font-size: 0.92rem;
+      max-width: 620px;
+      line-height: 1.5;
+    }
+    .codex-hero-stats {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+    }
+    .stat-chip {
+      display: flex;
+      flex-direction: column;
+      padding: 0.58rem 0.92rem;
+      border-radius: 14px;
+      background: var(--bg-drawer);
+      border: 1px solid var(--border);
+      min-width: 102px;
+    }
+    .stat-chip b {
+      font-size: 1.08rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-1);
+    }
+    .stat-chip span {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-3);
+      margin-top: 0.12rem;
+    }
+
+    /* 2-Column Workspace */
+    .codex-layout {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr);
+      gap: 1.35rem;
+      align-items: start;
+    }
+
+    /* Left Sidebar */
+    .codex-sidebar {
+      position: sticky;
+      top: 76px;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      padding: 1rem;
+      border-radius: 20px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-card);
+      max-height: calc(100vh - 96px);
+      overflow-y: auto;
+    }
+    .mode-switch {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      padding: 4px;
+      border-radius: 12px;
+      background: var(--bg-drawer);
+      border: 1px solid var(--border);
+    }
+    .mode-tab {
+      border: 0;
+      background: transparent;
+      color: var(--ink-2);
+      font-family: inherit;
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 0.48rem 0.35rem;
+      border-radius: 9px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      transition: all 0.18s ease;
+    }
+    .mode-tab small {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      opacity: 0.78;
+    }
+    .mode-tab:hover { color: var(--ink-1); }
+    .mode-tab.is-active {
+      background: linear-gradient(135deg, var(--coral-soft), var(--violet-soft));
+      color: var(--ink-1);
+      box-shadow: inset 0 0 0 1px var(--coral-border);
+    }
+    .sidebar-section-label {
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--ink-3);
+      padding: 0.25rem 0.55rem 0.15rem;
+    }
+    .cat-nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .cat-nav-btn {
+      width: 100%;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink-2);
+      font-family: inherit;
+      font-size: 0.86rem;
+      font-weight: 600;
+      padding: 0.54rem 0.68rem;
+      border-radius: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      text-align: left;
+      transition: all 0.18s var(--ease);
+    }
+    .cat-nav-btn:hover {
+      background: var(--bg-panel-2);
+      color: var(--ink-1);
+    }
+    .cat-nav-btn.is-active {
+      background: linear-gradient(90deg, var(--coral-soft) 0%, var(--violet-soft) 100%);
+      border-color: var(--coral-border);
+      color: var(--ink-1);
+    }
+    .cat-nav-left {
+      display: flex;
+      align-items: center;
+      gap: 0.62rem;
+      min-width: 0;
+    }
+    .cat-nav-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-panel-2);
+      border: 1px solid var(--border);
+      color: var(--ink-2);
+      flex-shrink: 0;
+    }
+    .cat-nav-btn.is-active .cat-nav-icon {
+      background: var(--coral);
+      border-color: transparent;
+      color: #fff;
+    }
+    .cat-nav-icon svg { width: 14px; height: 14px; }
+    .cat-nav-name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cat-nav-count {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--ink-3);
+      padding: 0.12rem 0.44rem;
+      border-radius: 99px;
+      background: var(--bg-drawer);
+      flex-shrink: 0;
+    }
+    .cat-nav-btn.is-active .cat-nav-count {
+      color: var(--coral);
+      background: rgba(241, 102, 78, 0.14);
+    }
+
+    /* Right Workspace */
+    .codex-main {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      min-width: 0;
+    }
+
+    /* Toolbar */
+    .codex-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+    }
+    .search-box {
+      position: relative;
+      flex: 1;
+      min-width: 230px;
+    }
+    .search-box svg {
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 16px;
+      height: 16px;
+      color: var(--ink-3);
+      pointer-events: none;
+    }
+    .search-box input {
+      width: 100%;
+      height: 44px;
+      padding: 0 54px 0 40px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--ink-1);
+      font-family: inherit;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .search-box input::placeholder { color: var(--ink-3); }
+    .search-box input:focus {
+      border-color: var(--coral);
+      box-shadow: 0 0 0 3px var(--coral-soft);
+    }
+    .kbd-badge {
+      position: absolute;
+      right: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--ink-3);
+      background: var(--bg-panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 7px;
+      pointer-events: none;
+    }
+
+    .toolbar-select {
+      height: 44px;
+      padding: 0 0.85rem;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--ink-1);
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+    }
+    .toolbar-select:focus { border-color: var(--coral); }
+
+    .view-toggle {
+      display: inline-flex;
+      padding: 4px;
+      border-radius: 13px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      gap: 3px;
+      height: 44px;
+      align-items: center;
+    }
+    .view-btn {
+      border: 0;
+      background: transparent;
+      color: var(--ink-2);
+      font-family: inherit;
+      font-size: 0.8rem;
+      font-weight: 700;
+      padding: 0.4rem 0.72rem;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .view-btn.is-active {
+      background: var(--coral-soft);
+      color: var(--coral);
+    }
+
+    .mobile-cat-toggle {
+      display: none;
+      width: 100%;
+      justify-content: space-between;
+      padding: 0.72rem 1rem;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--ink-1);
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 700;
       cursor: pointer;
     }
-    .cmd-name b { color: var(--coral-ink); }
-    .cmd-cat {
-      font-family: var(--mono); font-size: .68rem; text-transform: uppercase; letter-spacing: .1em;
-      padding: .22rem .55rem; border-radius: 99px; background: var(--blush); color: var(--blush-i);
+
+    /* Active Category Header */
+    .module-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 1.05rem 1.25rem;
+      border-radius: 18px;
+      background: linear-gradient(120deg, var(--coral-soft) 0%, var(--bg-panel) 55%, var(--violet-soft) 100%);
+      border: 1px solid var(--border);
     }
-    .cmd-desc { margin: 0; font-size: .86rem; color: var(--ink-2); line-height: 1.48; }
-    .cmd-meta { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: auto; padding-top: .35rem; }
-    .cmd-alias {
-      font-family: var(--mono); font-size: .7rem; color: var(--ink-3);
-      border: 1px solid var(--line); background: var(--p1); border-radius: 6px; padding: .15rem .42rem;
+    .module-banner-left {
+      display: flex;
+      align-items: center;
+      gap: 0.9rem;
+      min-width: 0;
     }
-    @media (max-width: 680px) { .cmd-controls { grid-template-columns: 1fr; } }
+    .module-banner-ico {
+      width: 44px;
+      height: 44px;
+      border-radius: 13px;
+      background: var(--bg-panel);
+      border: 1px solid var(--coral-border);
+      color: var(--coral);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .module-banner-ico svg { width: 20px; height: 20px; }
+    .module-banner-title {
+      font-size: 1.18rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .module-banner-desc {
+      margin-top: 0.2rem;
+      font-size: 0.84rem;
+      color: var(--ink-2);
+    }
+    .module-banner-right {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+    }
+    .module-count-pill {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--coral);
+      background: var(--coral-soft);
+      border: 1px solid var(--coral-border);
+      padding: 0.34rem 0.75rem;
+      border-radius: 99px;
+    }
+
+    /* Expandable Accordion List */
+    .cmd-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+    .cmd-row {
+      border-radius: 15px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s var(--ease);
+    }
+    .cmd-row:hover {
+      border-color: var(--border-hover);
+      box-shadow: var(--shadow-card);
+    }
+    .cmd-row.is-open {
+      border-color: var(--coral-border);
+      box-shadow: var(--shadow-glow);
+    }
+    .cmd-row-trigger {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font-family: inherit;
+      padding: 0.9rem 1.08rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.9rem;
+      text-align: left;
+    }
+    .cmd-row-left {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      min-width: 0;
+      flex: 1;
+    }
+    .cmd-syntax {
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--ink-1);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .cmd-syntax .pfx { color: var(--coral); }
+    .cmd-row-summary {
+      font-size: 0.85rem;
+      color: var(--ink-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cmd-row-right {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-shrink: 0;
+    }
+    .tag-chip {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      padding: 0.18rem 0.52rem;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel-2);
+      color: var(--ink-2);
+    }
+    .tag-chip-slash {
+      background: var(--violet-soft);
+      border-color: var(--violet-border);
+      color: var(--violet);
+    }
+    .tag-chip-cat {
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .quick-copy-btn {
+      border: 1px solid var(--border);
+      background: var(--bg-panel-2);
+      color: var(--ink-2);
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 0.28rem 0.58rem;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .quick-copy-btn:hover {
+      border-color: var(--coral);
+      color: var(--coral);
+      background: var(--coral-soft);
+    }
+    .row-chev {
+      width: 16px;
+      height: 16px;
+      color: var(--ink-3);
+      transition: transform 0.2s var(--ease), color 0.15s ease;
+    }
+    .cmd-row.is-open .row-chev {
+      transform: rotate(180deg);
+      color: var(--coral);
+    }
+
+    /* Inline Expanded Drawer */
+    .cmd-row-body {
+      display: none;
+      padding: 0.95rem 1.12rem 1.05rem;
+      background: var(--bg-drawer);
+      border-top: 1px solid var(--border);
+      gap: 0.85rem;
+      flex-direction: column;
+    }
+    .cmd-row.is-open .cmd-row-body {
+      display: flex;
+    }
+    .cmd-full-desc {
+      font-size: 0.9rem;
+      color: var(--ink-1);
+      line-height: 1.56;
+    }
+    .cmd-detail-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.4rem;
+      align-items: center;
+    }
+    .detail-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.42rem;
+    }
+    .detail-label {
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--ink-3);
+      margin-right: 0.2rem;
+    }
+    .copy-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 0.3rem 0.62rem;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--ink-1);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .copy-chip:hover {
+      border-color: var(--coral);
+      color: var(--coral);
+    }
+    .copy-chip.is-slash {
+      border-color: var(--violet-border);
+      color: var(--violet);
+    }
+
+    /* Card Grid Mode */
+    .cmd-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 0.85rem;
+    }
+    .cmd-card-item {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 17px;
+      padding: 1.05rem 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.62rem;
+      transition: transform 0.2s var(--ease), border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .cmd-card-item:hover {
+      transform: translateY(-2px);
+      border-color: var(--border-hover);
+      box-shadow: var(--shadow-card);
+    }
+    .cmd-card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    /* Pagination / Empty State */
+    .codex-footer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.95rem 1.15rem;
+      border-radius: 15px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      font-size: 0.85rem;
+      color: var(--ink-2);
+    }
+    .empty-state {
+      text-align: center;
+      padding: 2.6rem 1.25rem;
+      border-radius: 18px;
+      background: var(--bg-panel);
+      border: 1px dashed var(--border-hover);
+      color: var(--ink-2);
+    }
+    .empty-state h3 { color: var(--ink-1); margin-bottom: 0.35rem; }
+
+    /* Toast */
+    .codex-toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 90;
+      padding: 0.72rem 1.1rem;
+      border-radius: 12px;
+      background: var(--bg-panel-2);
+      color: var(--ink-1);
+      border: 1px solid var(--coral-border);
+      box-shadow: var(--shadow-glow);
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 600;
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s var(--ease);
+    }
+    .codex-toast.is-shown {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Responsive */
+    @media (max-width: 960px) {
+      .codex-layout { grid-template-columns: 1fr; }
+      .mobile-cat-toggle { display: flex; }
+      .codex-sidebar {
+        position: static;
+        max-height: none;
+        display: none;
+      }
+      .codex-sidebar.is-mobile-open { display: flex; }
+      .codex-links { display: none; }
+    }
+    @media (max-width: 640px) {
+      .cmd-row-left { flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+      .cmd-row-summary { white-space: normal; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+      .tag-chip-cat { display: none; }
+    }
   </style>
 </head>
 <body>
-  <div class="wg-landing">
-    <div class="wg-bg"></div>
-    <div class="wg-grain"></div>
+  <div class="codex-aura"></div>
+  <div class="codex-mesh"></div>
 
-    <header class="wg-nav" data-scrolled="true">
-      <a class="wg-brand" href="/#overview">
-        <img class="wg-brand-ava" src="/assets/kiki-avatar.png?v=3" alt="KIKI Logo" />
+  <header class="codex-nav-wrap">
+    <div class="codex-nav">
+      <a class="codex-brand" href="/#overview">
+        <img src="/assets/kiki-avatar.png?v=3" alt="KIKI Logo" />
         <span>KIKI</span>
-        <span class="wg-brand-dot"></span>
+        <span class="codex-brand-tag">Codex</span>
       </a>
-      <nav class="wg-nav-links">
-        <a class="wg-nav-link" href="/#overview">Overview</a>
-        <a class="wg-nav-link" href="/#features">Features</a>
-        <a class="wg-nav-link is-active" href="/commands">Commands</a>
-        <a class="wg-nav-link" href="/#faq">FAQ</a>
-        <a class="wg-nav-link" href="/dashboard">Dashboard</a>
-        <a class="wg-nav-link" href="/privacy">Privacy</a>
-        <a class="wg-nav-link" href="/terms">Terms</a>
+
+      <nav class="codex-links" aria-label="Main navigation">
+        <a class="codex-link" href="/#overview">Overview</a>
+        <a class="codex-link" href="/#features">Features</a>
+        <a class="codex-link is-active" href="/commands">Commands</a>
+        <a class="codex-link" href="/music">Music Studio</a>
+        <a class="codex-link" href="/#faq">FAQ</a>
+        <a class="codex-link" href="/dashboard">Dashboard</a>
       </nav>
-      <div class="wg-nav-cta">
-        <a class="wg-btn wg-btn-primary wg-btn-sm" id="inviteBtn" href="https://discord.com/oauth2/authorize?client_id=1571080458404503684&permissions=8&integration_type=0&scope=bot+applications.commands" target="_blank" rel="noopener">
-          Add to Discord →
-        </a>
-      </div>
-    </header>
 
-    <main class="dash-shell">
-      <p class="v2-kicker"><span>Command Library</span> All Modules</p>
-      <h1 class="w2-title" style="font-size:clamp(2.2rem,5vw,3.8rem);">Explore all <span class="w2-em" id="cmdCountTitle">1,143+</span> KIKI commands.</h1>
-      <p class="v2-lead">Click any command to copy its <code class="inline">&amp;</code> invocation, or filter across all categories.</p>
-
-      <div class="cmd-controls">
-        <input class="dash-input" id="searchInput" type="search" placeholder="Search commands by name, alias, or description (e.g. antinuke, voicemaster, ban, rank)..." />
-        <a class="wg-btn wg-btn-ghost" href="/dashboard">Open Dashboard</a>
+      <div class="codex-nav-actions">
+        <button type="button" class="btn-pill" id="themeToggleBtn" title="Switch Theme">☀️ Cream</button>
+        <a class="btn-pill" href="/dashboard">Dashboard</a>
+        <a class="btn-pill btn-pill-coral" id="inviteBtn" href="https://discord.com/oauth2/authorize?client_id=1571080458404503684&permissions=8&integration_type=0&scope=bot+applications.commands" target="_blank" rel="noopener">Add KIKI →</a>
       </div>
+    </div>
+  </header>
 
-      <div class="cmd-pills" id="categoryPills"></div>
-      <div class="cmd-grid" id="commandsGrid">
-        <div class="dash-panel">Loading KIKI command registry...</div>
+  <main class="codex-shell">
+    <section class="codex-hero">
+      <div>
+        <div class="codex-kicker">⚡ KIKI Command Documentation</div>
+        <h1 class="codex-title">Command <em>Directory</em></h1>
+        <p class="codex-sub">Browse every prefix and slash command across security, moderation, music, voice control, and utilities. Click any command row to inspect aliases and copy instantly.</p>
       </div>
-    </main>
-  </div>
+      <div class="codex-hero-stats">
+        <div class="stat-chip">
+          <b id="heroTotalCount">1,160+</b>
+          <span>Total Commands</span>
+        </div>
+        <div class="stat-chip">
+          <b id="heroPrefixVal">&amp;</b>
+          <span>Default Prefix</span>
+        </div>
+        <div class="stat-chip">
+          <b id="heroSlashCount">490+</b>
+          <span>Slash Supported</span>
+        </div>
+        <div class="stat-chip">
+          <b id="heroCatCount">11</b>
+          <span>Modules</span>
+        </div>
+      </div>
+    </section>
+
+    <button type="button" class="mobile-cat-toggle" id="mobileCatToggle">
+      <span>📂 Filter Categories &amp; Mode</span>
+      <span id="mobileCatBadge">All Modules</span>
+    </button>
+
+    <div class="codex-layout">
+      <!-- Left Sticky Sidebar -->
+      <aside class="codex-sidebar" id="codexSidebar">
+        <div class="mode-switch" role="tablist" aria-label="Invocation Mode">
+          <button type="button" class="mode-tab is-active" data-mode="all">
+            <span>All</span>
+            <small id="modeCountAll">0</small>
+          </button>
+          <button type="button" class="mode-tab" data-mode="prefix">
+            <span>Prefix</span>
+            <small id="modeCountPrefix">&amp;</small>
+          </button>
+          <button type="button" class="mode-tab" data-mode="slash">
+            <span>Slash</span>
+            <small id="modeCountSlash">/</small>
+          </button>
+        </div>
+
+        <div>
+          <div class="sidebar-section-label">Overview</div>
+          <div class="cat-nav-list" id="sidebarAllList"></div>
+        </div>
+
+        <div>
+          <div class="sidebar-section-label">Protection &amp; Control</div>
+          <div class="cat-nav-list" id="sidebarCoreList"></div>
+        </div>
+
+        <div>
+          <div class="sidebar-section-label">Media, Social &amp; Fun</div>
+          <div class="cat-nav-list" id="sidebarCommunityList"></div>
+        </div>
+      </aside>
+
+      <!-- Right Explorer Workspace -->
+      <section class="codex-main">
+        <div class="codex-toolbar">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="searchInput" type="search" placeholder="Search command name, alias, or description..." autocomplete="off" />
+            <span class="kbd-badge">/</span>
+          </div>
+
+          <select class="toolbar-select" id="filterSelect" aria-label="Filter and Sort">
+            <option value="all">Filter: All Commands</option>
+            <option value="has-aliases">Filter: With Aliases</option>
+            <option value="az">Sort: A → Z</option>
+            <option value="za">Sort: Z → A</option>
+          </select>
+
+          <div class="view-toggle" role="group" aria-label="View Mode">
+            <button type="button" class="view-btn is-active" data-view="rows">☰ Rows</button>
+            <button type="button" class="view-btn" data-view="cards">⊞ Cards</button>
+          </div>
+        </div>
+
+        <div class="module-banner">
+          <div class="module-banner-left">
+            <div class="module-banner-ico" id="bannerIcon"></div>
+            <div>
+              <div class="module-banner-title" id="bannerTitle">All KIKI Commands</div>
+              <div class="module-banner-desc" id="bannerDesc">Complete searchable library of KIKI Bot modules.</div>
+            </div>
+          </div>
+          <div class="module-banner-right">
+            <button type="button" class="btn-pill" id="expandAllBtn">Expand Visible</button>
+            <span class="module-count-pill" id="bannerCountPill">Loading...</span>
+          </div>
+        </div>
+
+        <div id="commandsContainer">
+          <div class="empty-state">
+            <h3>Loading KIKI Command Registry...</h3>
+            <p>Fetching live modules from KIKI engine.</p>
+          </div>
+        </div>
+
+        <div class="codex-footer-bar" id="codexFooterBar" style="display:none;">
+          <span id="paginationInfo">Showing 0 commands</span>
+          <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+            <button type="button" class="btn-pill" id="loadMoreBtn">Load Next 120</button>
+            <button type="button" class="btn-pill" id="showAllBtn">Show All Matching</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div class="codex-toast" id="codexToast">Copied!</div>
 
   <script>
-    let allCommands = [];
-    let currentCat = 'all';
-    let prefix = '&';
+    const CATEGORY_META = {
+      all: { title: 'All KIKI Modules', desc: 'Browse every command registered across KIKI\'s full security, music, and utility suite.' },
+      antinuke: { title: 'Anti-Nuke Defense', desc: 'High-speed raid protection, master anti-nuke triggers, whitelist guards, and recovery locks.' },
+      security: { title: 'Security & Anti-Spam', desc: 'AutoMod filters, anti-invite, anti-link, verification gates, and member safety controls.' },
+      moderation: { title: 'Moderation Suite', desc: 'Bans, kicks, timeouts, purges, warnings, channel locks, and staff enforcement tools.' },
+      admin: { title: 'Server Administration', desc: 'Server setup panels, logs routing, autorole, welcome embeds, and structural configuration.' },
+      music: { title: 'Music & 24/7 Voice', desc: 'High-fidelity playback, 24/7 VC lock, Spotify/YouTube queue controls, and auto-synced lyrics.' },
+      utility: { title: 'Utility & Tools', desc: 'Server diagnostics, AFK alerts, user/role info, timers, reminders, and quick tools.' },
+      fun: { title: 'Fun & Entertainment', desc: 'Interactive social prompts, memes, reactions, and playful community commands.' },
+      games: { title: 'Mini-Games', desc: 'Chat-based multiplayer and solo games to keep members engaged.' },
+      economy: { title: 'Economy & Rewards', desc: 'Server wallet balances, daily streaks, shop items, and leaderboards.' },
+      social: { title: 'Social & Leveling', desc: 'XP ranks, reputation, profile cards, and community milestone tracking.' },
+      nuke: { title: 'Channel Reset & Cleanup', desc: 'Controlled channel cloning, reset utilities, and mass cleanup actions for admins.' }
+    };
 
-    function renderPills(cats, total) {
-      const pills = document.getElementById('categoryPills');
-      const entries = Object.entries(cats || {}).sort((a, b) => b[1] - a[1]);
-      pills.innerHTML = `<button class="cmd-pill ${currentCat === 'all' ? 'is-active' : ''}" data-cat="all">All (${Number(total) || 0})</button>` +
-        entries.map(([k, v]) => `<button class="cmd-pill ${currentCat === k ? 'is-active' : ''}" data-cat="${escapeHtml(k)}">${escapeHtml(String(k).toUpperCase())} (${Number(v) || 0})</button>`).join('');
+    const CORE_CATS = ['antinuke', 'security', 'moderation', 'admin', 'nuke'];
 
-      pills.querySelectorAll('.cmd-pill').forEach(btn => {
-        btn.addEventListener('click', () => {
-          currentCat = btn.dataset.cat;
-          renderPills(cats, total);
-          renderGrid();
-        });
-      });
-    }
+    const ICONS = {
+      all: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+      antinuke: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
+      security: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+      moderation: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m14 13-8.5 8.5a2.12 2.12 0 0 1-3-3L11 10"/><path d="m16 16 6-6"/><path d="m8 8 6-6"/><path d="m9 7 8 8"/></svg>',
+      admin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>',
+      music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+      utility: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+      fun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>',
+      games: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4"/><path d="M8 10v4"/><circle cx="15" cy="11" r="1"/><circle cx="17" cy="13" r="1"/></svg>',
+      economy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M14.5 9a2.5 2.5 0 0 0-5 0c0 2 5 2 5 4.5a2.5 2.5 0 0 1-5 0"/><path d="M12 6.5v11"/></svg>',
+      social: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+      nuke: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4"/><path d="m16.2 7.8 2.9-2.9"/><path d="M18 12h4"/><path d="M4 12H2"/><path d="m4.9 4.9 2.9 2.9"/><circle cx="12" cy="14" r="5"/></svg>'
+    };
+
+    const state = {
+      allCommands: [],
+      categories: {},
+      prefix: '&',
+      currentCat: 'all',
+      mode: 'all',
+      filterSort: 'all',
+      viewMode: 'rows',
+      search: '',
+      visibleLimit: 120,
+      expandedKeys: new Set()
+    };
 
     function escapeHtml(str) {
-      return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+      return String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
     }
 
-    function renderGrid() {
-      const q = document.getElementById('searchInput').value.trim().toLowerCase();
-      let items = allCommands;
-      if (currentCat !== 'all') items = items.filter(c => c.category.toLowerCase() === currentCat.toLowerCase());
-      if (q) {
-        items = items.filter(c =>
-          c.name.toLowerCase().includes(q) ||
-          (c.description || '').toLowerCase().includes(q) ||
-          (c.aliases || []).some(a => a.toLowerCase().includes(q))
+    function catIcon(cat) {
+      return ICONS[cat] || ICONS.utility;
+    }
+
+    function cap(str) {
+      const s = String(str || '');
+      return s.charAt(0).toUpperCase() + s.slice(1);
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('codexToast');
+      t.textContent = msg;
+      t.classList.add('is-shown');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => t.classList.remove('is-shown'), 1600);
+    }
+
+    async function copyCommandText(text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('✓ Copied: ' + text);
+      } catch {
+        showToast('Command: ' + text);
+      }
+    }
+
+    function applyTheme(theme) {
+      const next = theme === 'cream' ? 'cream' : 'obsidian';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('kiki_codex_theme', next);
+      document.getElementById('themeToggleBtn').textContent = next === 'cream' ? '🌙 Obsidian' : '☀️ Cream';
+    }
+
+    function getModeFilteredPool() {
+      if (state.mode === 'slash') {
+        return state.allCommands.filter(c => Boolean(c.slash));
+      }
+      if (state.mode === 'prefix') {
+        return state.allCommands.filter(c => Boolean(c.name));
+      }
+      return state.allCommands;
+    }
+
+    function getFilteredCommands() {
+      let list = getModeFilteredPool();
+      if (state.currentCat !== 'all') {
+        list = list.filter(c => String(c.category || '').toLowerCase() === state.currentCat);
+      }
+      if (state.search) {
+        const q = state.search;
+        list = list.filter(c =>
+          String(c.name || '').toLowerCase().includes(q) ||
+          String(c.description || '').toLowerCase().includes(q) ||
+          String(c.category || '').toLowerCase().includes(q) ||
+          String(c.slash || '').toLowerCase().includes(q) ||
+          (c.aliases || []).some(a => String(a || '').toLowerCase().includes(q))
         );
       }
+      if (state.filterSort === 'has-aliases') {
+        list = list.filter(c => Array.isArray(c.aliases) && c.aliases.length > 0);
+      } else if (state.filterSort === 'az') {
+        list = [...list].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+      } else if (state.filterSort === 'za') {
+        list = [...list].sort((a, b) => String(b.name).localeCompare(String(a.name)));
+      }
+      return list;
+    }
 
-      const shown = items.slice(0, 240);
-      const grid = document.getElementById('commandsGrid');
-      if (shown.length === 0) {
-        grid.innerHTML = `<div class="dash-panel">No commands matched "<b>${escapeHtml(q)}</b>".</div>`;
+    function buildCatButton(catKey, label, count) {
+      const active = state.currentCat === catKey ? 'is-active' : '';
+      return `
+        <button type="button" class="cat-nav-btn ${active}" data-cat="${escapeHtml(catKey)}">
+          <span class="cat-nav-left">
+            <span class="cat-nav-icon">${catIcon(catKey)}</span>
+            <span class="cat-nav-name">${escapeHtml(label)}</span>
+          </span>
+          <span class="cat-nav-count">${Number(count) || 0}</span>
+        </button>`;
+    }
+
+    function renderSidebar() {
+      const pool = getModeFilteredPool();
+      const counts = {};
+      for (const c of pool) {
+        const cat = String(c.category || 'utility').toLowerCase();
+        counts[cat] = (counts[cat] || 0) + 1;
+      }
+
+      document.getElementById('modeCountAll').textContent = String(state.allCommands.length);
+      document.getElementById('modeCountPrefix').textContent = String(state.allCommands.length);
+      document.getElementById('modeCountSlash').textContent = String(state.allCommands.filter(c => Boolean(c.slash)).length);
+
+      document.getElementById('sidebarAllList').innerHTML = buildCatButton('all', 'All Modules', pool.length);
+
+      const allCatKeys = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+      const coreKeys = CORE_CATS.filter(k => counts[k] > 0 || k === state.currentCat);
+      const otherKeys = allCatKeys.filter(k => !CORE_CATS.includes(k));
+
+      document.getElementById('sidebarCoreList').innerHTML = coreKeys
+        .map(k => buildCatButton(k, CATEGORY_META[k]?.title || cap(k), counts[k] || 0))
+        .join('');
+
+      document.getElementById('sidebarCommunityList').innerHTML = otherKeys
+        .map(k => buildCatButton(k, CATEGORY_META[k]?.title || cap(k), counts[k] || 0))
+        .join('');
+
+      const activeMeta = CATEGORY_META[state.currentCat] || { title: cap(state.currentCat), desc: 'Module commands.' };
+      document.getElementById('mobileCatBadge').textContent = activeMeta.title;
+    }
+
+    function renderCommands() {
+      const filtered = getFilteredCommands();
+      const total = filtered.length;
+      const shown = filtered.slice(0, state.visibleLimit);
+
+      const meta = CATEGORY_META[state.currentCat] || {
+        title: cap(state.currentCat) + ' Commands',
+        desc: 'Browse commands inside the ' + cap(state.currentCat) + ' module.'
+      };
+      document.getElementById('bannerIcon').innerHTML = catIcon(state.currentCat);
+      document.getElementById('bannerTitle').textContent = meta.title;
+      document.getElementById('bannerDesc').textContent = state.search
+        ? `Filtering for "${state.search}" across ${meta.title}`
+        : meta.desc;
+      document.getElementById('bannerCountPill').textContent = `${total.toLocaleString()} command${total === 1 ? '' : 's'}`;
+
+      const expandBtn = document.getElementById('expandAllBtn');
+      expandBtn.style.display = state.viewMode === 'rows' && shown.length > 0 ? 'inline-flex' : 'none';
+      const allShownOpen = shown.length > 0 && shown.every(c => state.expandedKeys.has(`${c.category}:${c.name}`));
+      expandBtn.textContent = allShownOpen ? 'Collapse Visible' : 'Expand Visible';
+
+      const container = document.getElementById('commandsContainer');
+      const footerBar = document.getElementById('codexFooterBar');
+
+      if (total === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <h3>No matching commands found</h3>
+            <p>Try clearing your search or switching back to All Modules.</p>
+          </div>`;
+        footerBar.style.display = 'none';
         return;
       }
 
-      grid.innerHTML = shown.map(c => `
-        <article class="cmd-card">
-          <div class="cmd-top">
-            <span class="cmd-name" onclick="copyCmd('${escapeHtml(prefix + c.name)}', this)"><b>${escapeHtml(prefix)}</b>${escapeHtml(c.name)}</span>
-            <span class="cmd-cat">${escapeHtml(c.category)}</span>
-          </div>
-          <p class="cmd-desc">${escapeHtml(c.description || 'KIKI utility command')}</p>
-          <div class="cmd-meta">
-            ${c.slash ? `<span class="cmd-alias">${escapeHtml(c.slash)}</span>` : ''}
-            ${(c.aliases || []).slice(0, 4).map(a => `<span class="cmd-alias">${escapeHtml(prefix + a)}</span>`).join('')}
-          </div>
-        </article>
-      `).join('');
+      if (state.viewMode === 'cards') {
+        container.innerHTML = `<div class="cmd-cards-grid">${shown.map(c => {
+          const pfxCmd = state.prefix + c.name;
+          const aliasesHtml = (c.aliases || []).slice(0, 4).map(a =>
+            `<button type="button" class="copy-chip" data-copy="${escapeHtml(state.prefix + a)}">${escapeHtml(state.prefix + a)}</button>`
+          ).join('');
+          return `
+            <article class="cmd-card-item">
+              <div class="cmd-card-top">
+                <button type="button" class="copy-chip" data-copy="${escapeHtml(pfxCmd)}" style="font-size:.88rem;">
+                  <span style="color:var(--coral)">${escapeHtml(state.prefix)}</span>${escapeHtml(c.name)}
+                </button>
+                <span class="tag-chip tag-chip-cat">${escapeHtml(c.category)}</span>
+              </div>
+              <p class="cmd-full-desc" style="font-size:.85rem;color:var(--ink-2);">${escapeHtml(c.description || 'KIKI module command')}</p>
+              <div class="detail-group" style="margin-top:auto;">
+                ${c.slash ? `<button type="button" class="copy-chip is-slash" data-copy="${escapeHtml(c.slash)}">${escapeHtml(c.slash)}</button>` : ''}
+                ${aliasesHtml}
+              </div>
+            </article>`;
+        }).join('')}</div>`;
+      } else {
+        container.innerHTML = `<div class="cmd-rows">${shown.map(c => {
+          const key = `${c.category}:${c.name}`;
+          const isOpen = state.expandedKeys.has(key);
+          const pfxCmd = state.prefix + c.name;
+          const aliasCount = Array.isArray(c.aliases) ? c.aliases.length : 0;
+          const aliasesHtml = aliasCount > 0
+            ? c.aliases.map(a => `<button type="button" class="copy-chip" data-copy="${escapeHtml(state.prefix + a)}">${escapeHtml(state.prefix + a)}</button>`).join('')
+            : '<span class="tag-chip">No aliases</span>';
 
-      if (items.length > 240) {
-        grid.innerHTML += `<div class="dash-panel" style="grid-column:1/-1;text-align:center;">Showing 240 of ${items.length} commands — refine your search above to filter specific commands.</div>`;
+          return `
+            <article class="cmd-row ${isOpen ? 'is-open' : ''}" data-key="${escapeHtml(key)}">
+              <button type="button" class="cmd-row-trigger" aria-expanded="${isOpen ? 'true' : 'false'}">
+                <div class="cmd-row-left">
+                  <span class="cmd-syntax"><span class="pfx">${escapeHtml(state.prefix)}</span>${escapeHtml(c.name)}</span>
+                  <span class="cmd-row-summary">${escapeHtml(c.description || 'KIKI command module')}</span>
+                </div>
+                <div class="cmd-row-right">
+                  ${c.slash ? `<span class="tag-chip tag-chip-slash">${escapeHtml(c.slash)}</span>` : ''}
+                  ${aliasCount ? `<span class="tag-chip">${aliasCount} alias${aliasCount > 1 ? 'es' : ''}</span>` : ''}
+                  <span class="tag-chip tag-chip-cat">${escapeHtml(c.category)}</span>
+                  <span class="quick-copy-btn" data-copy="${escapeHtml(pfxCmd)}">Copy</span>
+                  <svg class="row-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m6 9 6 6 6-6"/></svg>
+                </div>
+              </button>
+              <div class="cmd-row-body">
+                <p class="cmd-full-desc">${escapeHtml(c.description || 'KIKI command module')}</p>
+                <div class="cmd-detail-grid">
+                  <div class="detail-group">
+                    <span class="detail-label">Invoke</span>
+                    <button type="button" class="copy-chip" data-copy="${escapeHtml(pfxCmd)}">📋 ${escapeHtml(pfxCmd)}</button>
+                    ${c.slash ? `<button type="button" class="copy-chip is-slash" data-copy="${escapeHtml(c.slash)}">⚡ ${escapeHtml(c.slash)}</button>` : ''}
+                  </div>
+                  <div class="detail-group">
+                    <span class="detail-label">Aliases</span>
+                    ${aliasesHtml}
+                  </div>
+                </div>
+              </div>
+            </article>`;
+        }).join('')}</div>`;
+      }
+
+      if (total > shown.length) {
+        footerBar.style.display = 'flex';
+        document.getElementById('paginationInfo').textContent = `Showing ${shown.length.toLocaleString()} of ${total.toLocaleString()} matching commands`;
+        document.getElementById('loadMoreBtn').textContent = `Load Next ${Math.min(120, total - shown.length)}`;
+      } else {
+        footerBar.style.display = 'none';
       }
     }
 
-    window.copyCmd = function(cmdText, el) {
-      navigator.clipboard?.writeText(cmdText);
-      const prev = el.innerHTML;
-      el.innerHTML = '✓ Copied!';
-      setTimeout(() => el.innerHTML = prev, 900);
-    };
+    function syncUrl() {
+      const qs = new URLSearchParams();
+      if (state.currentCat !== 'all') qs.set('cat', state.currentCat);
+      if (state.mode !== 'all') qs.set('mode', state.mode);
+      if (state.search) qs.set('q', state.search);
+      const qStr = qs.toString();
+      history.replaceState({}, '', qStr ? `/commands?${qStr}` : '/commands');
+    }
 
-    document.getElementById('searchInput').addEventListener('input', renderGrid);
+    function refreshAll() {
+      renderSidebar();
+      renderCommands();
+      syncUrl();
+    }
 
-    fetch('/api/public/commands').then(r => r.json()).then(data => {
-      allCommands = data.commands || [];
-      prefix = data.prefix || '&';
-      document.getElementById('cmdCountTitle').textContent = (data.total || allCommands.length).toLocaleString() + '+';
-      renderPills(data.categories, data.total || allCommands.length);
-      renderGrid();
+    // Event bindings
+    applyTheme(localStorage.getItem('kiki_codex_theme') || 'obsidian');
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+      const cur = document.documentElement.getAttribute('data-theme');
+      applyTheme(cur === 'cream' ? 'obsidian' : 'cream');
     });
+
+    document.getElementById('mobileCatToggle').addEventListener('click', () => {
+      document.getElementById('codexSidebar').classList.toggle('is-mobile-open');
+    });
+
+    document.getElementById('codexSidebar').addEventListener('click', (e) => {
+      const modeBtn = e.target.closest('.mode-tab');
+      if (modeBtn) {
+        state.mode = modeBtn.dataset.mode || 'all';
+        state.visibleLimit = 120;
+        document.querySelectorAll('.mode-tab').forEach(b => b.classList.toggle('is-active', b === modeBtn));
+        refreshAll();
+        return;
+      }
+      const catBtn = e.target.closest('.cat-nav-btn');
+      if (catBtn) {
+        state.currentCat = catBtn.dataset.cat || 'all';
+        state.visibleLimit = 120;
+        document.getElementById('codexSidebar').classList.remove('is-mobile-open');
+        refreshAll();
+      }
+    });
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      state.search = e.target.value.trim().toLowerCase();
+      state.visibleLimit = 120;
+      renderCommands();
+      syncUrl();
+    });
+
+    document.getElementById('filterSelect').addEventListener('change', (e) => {
+      state.filterSort = e.target.value || 'all';
+      renderCommands();
+    });
+
+    document.querySelectorAll('.view-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.viewMode = btn.dataset.view || 'rows';
+        document.querySelectorAll('.view-btn').forEach(b => b.classList.toggle('is-active', b === btn));
+        renderCommands();
+      });
+    });
+
+    document.getElementById('expandAllBtn').addEventListener('click', () => {
+      const shown = getFilteredCommands().slice(0, state.visibleLimit);
+      const allOpen = shown.every(c => state.expandedKeys.has(`${c.category}:${c.name}`));
+      if (allOpen) {
+        for (const c of shown) state.expandedKeys.delete(`${c.category}:${c.name}`);
+      } else {
+        for (const c of shown) state.expandedKeys.add(`${c.category}:${c.name}`);
+      }
+      renderCommands();
+    });
+
+    document.getElementById('commandsContainer').addEventListener('click', (e) => {
+      const copyTarget = e.target.closest('[data-copy]');
+      if (copyTarget) {
+        e.stopPropagation();
+        copyCommandText(copyTarget.getAttribute('data-copy'));
+        return;
+      }
+      const trigger = e.target.closest('.cmd-row-trigger');
+      if (trigger) {
+        const row = trigger.closest('.cmd-row');
+        const key = row?.getAttribute('data-key');
+        if (!key) return;
+        if (state.expandedKeys.has(key)) state.expandedKeys.delete(key);
+        else state.expandedKeys.add(key);
+        row.classList.toggle('is-open');
+        trigger.setAttribute('aria-expanded', state.expandedKeys.has(key) ? 'true' : 'false');
+      }
+    });
+
+    document.getElementById('loadMoreBtn').addEventListener('click', () => {
+      state.visibleLimit += 120;
+      renderCommands();
+    });
+    document.getElementById('showAllBtn').addEventListener('click', () => {
+      state.visibleLimit = Math.max(state.allCommands.length, 5000);
+      renderCommands();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      const input = document.getElementById('searchInput');
+      if (e.key === '/' && document.activeElement !== input && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        input.focus();
+      } else if (e.key === 'Escape' && document.activeElement === input) {
+        input.value = '';
+        state.search = '';
+        input.blur();
+        renderCommands();
+        syncUrl();
+      }
+    });
+
+    // Hydrate from URL params + fetch live data
+    (function init() {
+      const params = new URLSearchParams(location.search);
+      if (params.get('cat')) state.currentCat = params.get('cat').toLowerCase();
+      if (params.get('mode') && ['all', 'prefix', 'slash'].includes(params.get('mode'))) {
+        state.mode = params.get('mode');
+        document.querySelectorAll('.mode-tab').forEach(b => b.classList.toggle('is-active', b.dataset.mode === state.mode));
+      }
+      if (params.get('q')) {
+        state.search = params.get('q').trim().toLowerCase();
+        document.getElementById('searchInput').value = params.get('q');
+      }
+
+      fetch('/api/public/commands')
+        .then(r => r.json())
+        .then(data => {
+          state.allCommands = Array.isArray(data.commands) ? data.commands : [];
+          state.categories = data.categories || {};
+          state.prefix = data.prefix || '&';
+
+          document.getElementById('heroTotalCount').textContent = (data.total || state.allCommands.length).toLocaleString() + '+';
+          document.getElementById('heroPrefixVal').textContent = state.prefix;
+          document.getElementById('heroSlashCount').textContent = state.allCommands.filter(c => Boolean(c.slash)).length.toLocaleString();
+          document.getElementById('heroCatCount').textContent = String(Object.keys(state.categories).length || 11);
+
+          refreshAll();
+        })
+        .catch(() => {
+          document.getElementById('commandsContainer').innerHTML = `
+            <div class="empty-state">
+              <h3>Could not load commands right now</h3>
+              <p>Please refresh the page in a moment.</p>
+            </div>`;
+        });
+
+      fetch('/api/public/stats')
+        .then(r => r.json())
+        .then(s => {
+          if (s?.inviteUrl && /^https:\/\//i.test(s.inviteUrl)) {
+            document.getElementById('inviteBtn').href = s.inviteUrl;
+          }
+        })
+        .catch(() => {});
+    })();
   </script>
 </body>
 </html>
