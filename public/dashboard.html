@@ -222,6 +222,12 @@
               </div>
 
               <div id="hvPendingBody">
+                <!-- Official Cloudflare Turnstile Mode (when Turnstile keys are configured) -->
+                <div id="hvTurnstilePane" style="display:none;">
+                  <div id="hvTurnstileContainer" style="display:flex;justify-content:center;padding:.25rem 0;"></div>
+                  <p class="hv-hint" style="margin-top:.45rem;">Protected by Cloudflare Turnstile Security</p>
+                </div>
+
                 <!-- Slider Mode -->
                 <div id="hvSliderPane">
                   <div class="hv-stage">
@@ -411,6 +417,10 @@
     let hvMode = 'slider';
     let hvChallenge = null;
     let hvToken = '';
+    let cfTurnstileToken = '';
+    let cfTurnstileSiteKey = null;
+    let cfTurnstileWidgetId = null;
+    let cfTurnstileScriptLoaded = false;
     let hvStartedAt = 0;
     let hvMoves = 0;
     let hvVerifying = false;
@@ -475,20 +485,82 @@
       pieceEl.style.width = `${(hvChallenge.pieceSize / hvChallenge.bgWidth) * 100}%`;
     }
 
+    function loadTurnstileScript() {
+      if (window.turnstile) return Promise.resolve(true);
+      if (cfTurnstileScriptLoaded) {
+        return new Promise((resolve) => {
+          let tries = 0;
+          const t = setInterval(() => {
+            tries += 1;
+            if (window.turnstile) { clearInterval(t); resolve(true); }
+            else if (tries > 40) { clearInterval(t); resolve(false); }
+          }, 100);
+        });
+      }
+      cfTurnstileScriptLoaded = true;
+      return new Promise((resolve) => {
+        const s = document.createElement('script');
+        s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        s.async = true;
+        s.defer = true;
+        s.onload = () => resolve(Boolean(window.turnstile));
+        s.onerror = () => resolve(false);
+        document.head.appendChild(s);
+      });
+    }
+
     window.loadHumanChallenge = async function() {
       hvToken = '';
+      cfTurnstileToken = '';
       hvChallenge = null;
       hvStartedAt = Date.now();
       hvMoves = 0;
 
       const box = document.getElementById('humanVerifyBox');
       box.classList.remove('is-verified', 'is-attention');
-      document.getElementById('humanVerifyTitle').textContent = '🛡️ Human Verification Required';
-      document.getElementById('humanVerifyActions').style.display = 'flex';
+      document.getElementById('humanVerifyTitle').textContent = cfTurnstileSiteKey ? '☁️ Cloudflare Verification Required' : '🛡️ Human Verification Required';
+      document.getElementById('humanVerifyActions').style.display = cfTurnstileSiteKey ? 'none' : 'flex';
       document.getElementById('hvPendingBody').style.display = 'block';
       document.getElementById('hvVerifiedBody').style.display = 'none';
       document.getElementById('hvStatusMsg').style.display = 'none';
       document.getElementById('hvModeToggleBtn').textContent = hvMode === 'slider' ? 'Use Code' : 'Use Slider';
+
+      if (cfTurnstileSiteKey) {
+        document.getElementById('hvTurnstilePane').style.display = 'block';
+        document.getElementById('hvSliderPane').style.display = 'none';
+        document.getElementById('hvCodePane').style.display = 'none';
+        const loaded = await loadTurnstileScript();
+        if (loaded && window.turnstile) {
+          if (cfTurnstileWidgetId !== null) {
+            try { window.turnstile.reset(cfTurnstileWidgetId); } catch {}
+          } else {
+            cfTurnstileWidgetId = window.turnstile.render('#hvTurnstileContainer', {
+              sitekey: cfTurnstileSiteKey,
+              theme: 'light',
+              callback: (token) => {
+                cfTurnstileToken = token;
+                markHumanVerified('');
+              },
+              'expired-callback': () => {
+                cfTurnstileToken = '';
+                resetHumanVerification(true);
+              },
+              'error-callback': () => {
+                cfTurnstileToken = '';
+                const st = document.getElementById('hvStatusMsg');
+                st.textContent = 'Cloudflare verification error. Please retry.';
+                st.style.display = 'block';
+              }
+            });
+          }
+          return;
+        }
+        // Fallback if Turnstile CDN fails to load in browser
+        document.getElementById('hvTurnstilePane').style.display = 'none';
+        document.getElementById('humanVerifyActions').style.display = 'flex';
+      } else {
+        document.getElementById('hvTurnstilePane').style.display = 'none';
+      }
 
       try {
         const res = await fetch(`/api/dashboard/auth/human/challenge?mode=${encodeURIComponent(hvMode)}`);
@@ -527,15 +599,19 @@
 
     window.resetHumanVerification = function(reload = true) {
       hvToken = '';
+      cfTurnstileToken = '';
+      if (cfTurnstileWidgetId !== null && window.turnstile) {
+        try { window.turnstile.reset(cfTurnstileWidgetId); } catch {}
+      }
       if (reload) loadHumanChallenge();
     };
 
     function markHumanVerified(token) {
-      hvToken = token;
+      if (token) hvToken = token;
       const box = document.getElementById('humanVerifyBox');
       box.classList.add('is-verified');
       box.classList.remove('is-attention');
-      document.getElementById('humanVerifyTitle').textContent = '🛡️ Human Verification Passed';
+      document.getElementById('humanVerifyTitle').textContent = cfTurnstileSiteKey ? '☁️ Cloudflare Verified' : '🛡️ Human Verification Passed';
       document.getElementById('humanVerifyActions').style.display = 'none';
       document.getElementById('hvPendingBody').style.display = 'none';
       document.getElementById('hvVerifiedBody').style.display = 'flex';
@@ -589,12 +665,12 @@
     };
 
     function requireHumanPassOrHighlight() {
-      if (hvToken) return true;
+      if (hvToken || cfTurnstileToken) return true;
       const box = document.getElementById('humanVerifyBox');
       box.classList.remove('is-attention');
       void box.offsetWidth;
       box.classList.add('is-attention');
-      showAuthError('Pehle upar Human Verification complete karein!');
+      showAuthError(cfTurnstileSiteKey ? 'Pehle upar Cloudflare Verification complete karein!' : 'Pehle upar Human Verification complete karein!');
       box.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return false;
     }
@@ -637,6 +713,7 @@
       }
 
       if (!me.authenticated) {
+        cfTurnstileSiteKey = me.turnstileSiteKey || null;
         document.getElementById('connectGate').style.display = 'block';
         document.getElementById('dashWorkspace').style.display = 'none';
         document.getElementById('oauthLoginBtn').style.display = 'inline-flex';
@@ -967,7 +1044,10 @@
     document.getElementById('oauthLoginBtn').addEventListener('click', async () => {
       clearAuthError();
       if (!requireHumanPassOrHighlight()) return;
-      const r = await fetch(`/api/dashboard/auth/oauth/url?humanToken=${encodeURIComponent(hvToken)}`);
+      const qs = new URLSearchParams();
+      if (cfTurnstileToken) qs.set('turnstileToken', cfTurnstileToken);
+      if (hvToken) qs.set('humanToken', hvToken);
+      const r = await fetch(`/api/dashboard/auth/oauth/url?${qs.toString()}`);
       const d = await r.json();
       if (!r.ok || !d.url) {
         if (d.requireHumanVerify) resetHumanVerification(true);
@@ -984,7 +1064,7 @@
       const res = await fetch('/api/dashboard/auth/discord-verify/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ humanToken: hvToken })
+        body: JSON.stringify({ turnstileToken: cfTurnstileToken, humanToken: hvToken })
       });
       const data = await res.json();
       if (!res.ok) {
@@ -1041,7 +1121,7 @@
       const r = await fetch('/api/dashboard/auth/send-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier, humanToken: hvToken })
+        body: JSON.stringify({ identifier, turnstileToken: cfTurnstileToken, humanToken: hvToken })
       });
       const d = await r.json();
       if (!r.ok) {

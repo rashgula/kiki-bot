@@ -16,7 +16,18 @@ const CloudSync = require('./cloudSync.js');
 const MusicEngine = require('./musicEngine.js');
 const AutoLyrics = require('./autoLyrics.js');
 const HumanVerify = require('./humanVerify.js');
+const CloudflareVerify = require('./cloudflareVerify.js');
 const DdosShield = require('./ddosShield.js');
+
+async function verifyHumanOrTurnstile({ turnstileToken = '', humanToken = '' }, ip, opts = { consume: true, exhaust: true }) {
+  if (CloudflareVerify.isTurnstileConfigured() && turnstileToken) {
+    const cf = await CloudflareVerify.verifyTurnstileToken(turnstileToken, ip);
+    if (cf.valid) return { valid: true, via: 'turnstile', remainingUses: 0 };
+    return { valid: false, error: cf.error || 'Cloudflare verification failed.', remainingUses: 0 };
+  }
+  const hv = HumanVerify.verifyAndUseHumanToken(humanToken, ip, opts);
+  return { ...hv, via: 'human' };
+}
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const PUBLIC_DIR = path.join(REPO_ROOT, 'public');
@@ -613,7 +624,60 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     if (serveFileWithType(res, path.join(PUBLIC_DIR, 'music-player.js'), 'application/javascript; charset=utf-8', 'public, max-age=300, must-revalidate', req)) return true;
   }
 
-  // ── 2. Public Website Pages ─────────────────────────────────────
+  // ── 2. Cloudflare Security Verification Gate (/verify & /api/verify/*) ──
+  const turnstileCsp = "default-src 'self'; img-src 'self' https://cdn.discordapp.com https://i.ytimg.com https://i.scdn.co https://mosaic.scdn.co https://c.saavncdn.com https://i1.sndcdn.com https://*.scdn.co https://*.ytimg.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; frame-src 'self' https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+
+  if (isGetOrHead && (pathname === '/verify' || pathname === '/verify/')) {
+    const verifyHeaders = {
+      'X-Frame-Options': 'DENY',
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy': turnstileCsp
+    };
+    if (serveFileWithType(res, path.join(PUBLIC_DIR, 'verify.html'), 'text/html; charset=utf-8', 'no-store', req, verifyHeaders)) {
+      return true;
+    }
+  }
+
+  if (method === 'GET' && pathname === '/api/verify/config') {
+    if (isRateLimited(`cfCfg:${ip}`, 45, 60000)) {
+      return sendJson(res, 429, { error: 'Too many requests. Please wait a moment.' }), true;
+    }
+    const cookies = parseCookies(req);
+    const { siteKey } = CloudflareVerify.getTurnstileKeys();
+    const gateEnabled = CloudflareVerify.isGateEnabled();
+    const alreadyVerified = !gateEnabled || CloudflareVerify.verifyGateCookie(cookies[CloudflareVerify.GATE_COOKIE_NAME], ip);
+    return sendJson(res, 200, {
+      gateEnabled,
+      turnstileConfigured: CloudflareVerify.isTurnstileConfigured(),
+      turnstileSiteKey: siteKey || null,
+      alreadyVerified
+    }), true;
+  }
+
+  if (method === 'POST' && pathname === '/api/verify/complete') {
+    if (isRateLimited(`cfComplete:${ip}`, 20, 60000)) {
+      return sendJson(res, 429, { error: 'Too many verification attempts. Please wait a minute.' }), true;
+    }
+    const body = await readJsonBody(req);
+    const nextPath = CloudflareVerify.sanitizeNextPath(body.next || '/');
+    const verified = await verifyHumanOrTurnstile(
+      { turnstileToken: body.turnstileToken, humanToken: body.humanToken },
+      ip,
+      { consume: true, exhaust: true }
+    );
+    if (!verified.valid) {
+      return sendJson(res, 403, { error: verified.error || 'Verification failed. Please try again.' }), true;
+    }
+    const cookieVal = CloudflareVerify.createGateCookieValue(ip);
+    return sendJson(res, 200, {
+      ok: true,
+      via: verified.via,
+      next: nextPath
+    }, { 'Set-Cookie': CloudflareVerify.buildGateSetCookie(req, cookieVal) }), true;
+  }
+
+  // ── 3. Public Website Pages (Protected by Cloudflare Entry Gate) ──
   const pageMap = {
     '/': 'index.html',
     '/commands': 'commands.html',
@@ -633,12 +697,28 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
   };
 
   if (isGetOrHead && pageMap[pathname]) {
+    if (CloudflareVerify.isGateEnabled()) {
+      const cookies = parseCookies(req);
+      const passCookie = cookies[CloudflareVerify.GATE_COOKIE_NAME];
+      if (!CloudflareVerify.verifyGateCookie(passCookie, ip)) {
+        const rawNext = `${pathname}${reqUrl.search || ''}`;
+        const safeNext = CloudflareVerify.sanitizeNextPath(rawNext);
+        res.writeHead(302, {
+          Location: `/verify?next=${encodeURIComponent(safeNext)}`,
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff'
+        });
+        res.end();
+        return true;
+      }
+    }
+
     const filePath = path.join(PUBLIC_DIR, pageMap[pathname]);
     const isDashPage = pageMap[pathname] === 'dashboard.html' || pageMap[pathname] === 'music.html';
     const pageHeaders = {
       'X-Frame-Options': 'DENY',
       'Cross-Origin-Opener-Policy': isDashPage ? 'same-origin-allow-popups' : 'same-origin',
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' https://cdn.discordapp.com https://i.ytimg.com https://i.scdn.co https://mosaic.scdn.co https://c.saavncdn.com https://i1.sndcdn.com https://*.scdn.co https://*.ytimg.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+      'Content-Security-Policy': turnstileCsp
     };
     if (serveFileWithType(res, filePath, 'text/html; charset=utf-8', 'no-cache', req, pageHeaders)) {
       return true;
@@ -758,9 +838,11 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         return sendJson(res, 429, { error: 'Too many requests. Please wait a moment.' }), true;
       }
       if (!session) {
+        const { siteKey } = CloudflareVerify.getTurnstileKeys();
         return sendJson(res, 200, {
           authenticated: false,
-          humanVerifyRequired: true
+          humanVerifyRequired: true,
+          turnstileSiteKey: CloudflareVerify.isTurnstileConfigured() ? siteKey : null
         }), true;
       }
       const hasOAuthCodeFlow = hasDashboardOAuth(client);
@@ -830,7 +912,11 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         return sendJson(res, 429, { error: 'Too many verification requests. Please wait a minute.' }), true;
       }
       const body = await readJsonBody(req);
-      const hv = HumanVerify.verifyAndUseHumanToken(body.humanToken, ip, { consume: true, exhaust: true });
+      const hv = await verifyHumanOrTurnstile(
+        { turnstileToken: body.turnstileToken, humanToken: body.humanToken },
+        ip,
+        { consume: true, exhaust: true }
+      );
       if (!hv.valid) {
         return sendJson(res, 403, { error: hv.error, requireHumanVerify: true }), true;
       }
@@ -907,7 +993,12 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         return sendJson(res, 429, { error: 'Too many authorization requests. Please wait a minute.' }), true;
       }
       const humanToken = reqUrl.searchParams.get('humanToken') || '';
-      const hv = HumanVerify.verifyAndUseHumanToken(humanToken, ip, { consume: true, exhaust: true });
+      const turnstileToken = reqUrl.searchParams.get('turnstileToken') || '';
+      const hv = await verifyHumanOrTurnstile(
+        { turnstileToken, humanToken },
+        ip,
+        { consume: true, exhaust: true }
+      );
       if (!hv.valid) {
         return sendJson(res, 403, { error: hv.error, requireHumanVerify: true }), true;
       }
@@ -1077,13 +1168,23 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         return sendJson(res, 429, { error: 'Too many requests. Please wait a minute.' }), true;
       }
       const body = await readJsonBody(req);
-      const hvCheck = HumanVerify.verifyAndUseHumanToken(body.humanToken, ip, { consume: false });
+      const hvCheck = await verifyHumanOrTurnstile(
+        { turnstileToken: body.turnstileToken, humanToken: body.humanToken },
+        ip,
+        { consume: false }
+      );
       if (!hvCheck.valid) {
         return sendJson(res, 403, { error: hvCheck.error, requireHumanVerify: true }), true;
       }
 
       const user = await resolveTargetUserForOtp(client, body.identifier);
       if (!user) {
+        if (hvCheck.via === 'turnstile') {
+          return sendJson(res, 404, {
+            error: 'Discord user nahi mila! Apna Discord User ID ya exact username dalein (server me KIKI ke sath hona chahiye).',
+            requireHumanVerify: true
+          }), true;
+        }
         const retryState = HumanVerify.verifyAndUseHumanToken(body.humanToken, ip, { consume: true, exhaust: false });
         return sendJson(res, 404, {
           error: 'Discord user nahi mila! Apna Discord User ID ya exact username dalein (server me KIKI ke sath hona chahiye).',

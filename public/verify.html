@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Security Verification — KIKI</title>
+  <link rel="icon" href="/favicon.png?v=3" type="image/png" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 1.25rem;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 15% 15%, rgba(139, 92, 246, 0.22), transparent 42%),
+                  radial-gradient(circle at 85% 85%, rgba(249, 115, 22, 0.14), transparent 45%),
+                  #090612;
+      color: #f5f3ff;
+    }
+    .cf-card {
+      width: 100%;
+      max-width: 460px;
+      background: rgba(20, 15, 36, 0.92);
+      border: 1px solid rgba(167, 139, 250, 0.26);
+      border-radius: 22px;
+      padding: 1.8rem 1.65rem;
+      box-shadow: 0 24px 60px -22px rgba(0, 0, 0, 0.85);
+    }
+    .cf-head {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+      margin-bottom: 1rem;
+    }
+    .cf-ava {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 2px solid #a855f7;
+      object-fit: cover;
+      flex: none;
+    }
+    .cf-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 0.22rem 0.62rem;
+      border-radius: 999px;
+      background: rgba(249, 115, 22, 0.14);
+      border: 1px solid rgba(249, 115, 22, 0.4);
+      color: #fdba74;
+      margin-bottom: 0.3rem;
+    }
+    h1 {
+      margin: 0 0 0.45rem;
+      font-size: 1.28rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    p.desc {
+      margin: 0 0 1.15rem;
+      font-size: 0.88rem;
+      color: #b4abd0;
+      line-height: 1.5;
+    }
+    .cf-widget-box {
+      min-height: 76px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 0.95rem;
+      border-radius: 16px;
+      background: rgba(11, 8, 20, 0.72);
+      border: 1px solid rgba(167, 139, 250, 0.2);
+      margin-bottom: 0.9rem;
+    }
+    .hv-stage {
+      position: relative;
+      width: 100%;
+      max-width: 280px;
+      margin: 0 auto 0.65rem;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid rgba(167, 139, 250, 0.3);
+      background: #140f24;
+    }
+    .hv-bg-img { width: 100%; display: block; pointer-events: none; }
+    .hv-piece-img { position: absolute; pointer-events: none; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .6)); }
+    .hv-range { width: 100%; max-width: 280px; accent-color: #a855f7; cursor: grab; height: 26px; display: block; margin: 0 auto; }
+    .cf-row { display: flex; gap: 0.5rem; align-items: center; justify-content: center; flex-wrap: wrap; width: 100%; }
+    .cf-input {
+      background: #0b0814;
+      color: #fff;
+      border: 1px solid rgba(167, 139, 250, 0.3);
+      border-radius: 10px;
+      padding: 0.52rem 0.75rem;
+      font-size: 0.88rem;
+      text-transform: uppercase;
+      min-width: 130px;
+    }
+    .cf-btn {
+      border: 1px solid rgba(167, 139, 250, 0.35);
+      background: rgba(139, 92, 246, 0.24);
+      color: #fff;
+      border-radius: 10px;
+      padding: 0.48rem 0.85rem;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .cf-btn:hover { background: rgba(139, 92, 246, 0.4); }
+    .cf-status {
+      font-size: 0.82rem;
+      color: #c4b5fd;
+      min-height: 1.2em;
+      text-align: center;
+    }
+    .cf-status.is-err { color: #fda4af; }
+    .cf-status.is-ok { color: #86efac; }
+    .cf-foot {
+      margin-top: 1rem;
+      padding-top: 0.85rem;
+      border-top: 1px solid rgba(167, 139, 250, 0.14);
+      font-size: 0.74rem;
+      color: #7c739c;
+      display: flex;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+  </style>
+</head>
+<body>
+  <main class="cf-card">
+    <div class="cf-head">
+      <img class="cf-ava" src="/assets/kiki-avatar.png?v=3" alt="KIKI" />
+      <div>
+        <div class="cf-badge">🛡️ Cloudflare Security Gate</div>
+        <h1>Verify you are human</h1>
+      </div>
+    </div>
+    <p class="desc">
+      KIKI protects its dashboard and music studio against automated bots and DDoS floods. Complete the verification check below to continue.
+    </p>
+
+    <div class="cf-widget-box" id="cfWidgetBox">
+      <span style="font-size:.84rem;color:#a79ec4;">Initializing security check...</span>
+    </div>
+
+    <div class="cf-status" id="cfStatus"></div>
+
+    <div class="cf-foot">
+      <span>Protected by KIKI + Cloudflare</span>
+      <span id="cfModeTag">Checking mode...</span>
+    </div>
+  </main>
+
+  <script>
+    const statusEl = document.getElementById('cfStatus');
+    const boxEl = document.getElementById('cfWidgetBox');
+    const modeTagEl = document.getElementById('cfModeTag');
+    const params = new URLSearchParams(location.search);
+    const rawNext = params.get('next') || '/';
+    const nextUrl = (rawNext.startsWith('/') && !rawNext.startsWith('//')) ? rawNext : '/';
+
+    function setStatus(msg, cls = '') {
+      statusEl.className = 'cf-status ' + cls;
+      statusEl.textContent = msg || '';
+    }
+
+    async function completeGate(payload) {
+      setStatus('Verifying security pass...', '');
+      const res = await fetch('/api/verify/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setStatus(data.error || 'Verification failed. Please try again.', 'is-err');
+        return false;
+      }
+      setStatus('✅ Verified! Redirecting...', 'is-ok');
+      location.replace(nextUrl);
+      return true;
+    }
+
+    function mountTurnstile(siteKey) {
+      modeTagEl.textContent = 'Cloudflare Turnstile';
+      boxEl.innerHTML = '<div id="cfTurnstileTarget"></div>';
+      window.onTurnstileReady = function () {
+        if (!window.turnstile) return;
+        window.turnstile.render('#cfTurnstileTarget', {
+          sitekey: siteKey,
+          theme: 'dark',
+          callback: async function (token) {
+            const ok = await completeGate({ turnstileToken: token });
+            if (!ok && window.turnstile) window.turnstile.reset('#cfTurnstileTarget');
+          },
+          'error-callback': function () {
+            setStatus('Cloudflare challenge error. Reloading...', 'is-err');
+          },
+          'expired-callback': function () {
+            setStatus('Verification expired. Please verify again.', 'is-err');
+          }
+        });
+      };
+      const s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileReady&render=explicit';
+      s.async = true;
+      s.defer = true;
+      document.head.appendChild(s);
+    }
+
+    // Fallback interactive server-signed challenge when Turnstile env keys are not yet configured
+    let hvMode = 'slider';
+    let hvChallenge = null;
+    let hvStartedAt = 0;
+    let hvMoves = 0;
+
+    async function loadFallbackChallenge() {
+      modeTagEl.textContent = 'KIKI Security Check';
+      boxEl.innerHTML = '<span style="font-size:.82rem;color:#a79ec4;">Loading challenge...</span>';
+      const res = await fetch(`/api/dashboard/auth/human/challenge?mode=${encodeURIComponent(hvMode)}`);
+      hvChallenge = await res.json();
+      hvStartedAt = Date.now();
+      hvMoves = 0;
+
+      if (hvChallenge.mode === 'code') {
+        boxEl.innerHTML = `
+          <div class="cf-row" style="margin-bottom:.5rem;">
+            <img id="fbCodeImg" alt="Security Code" style="border-radius:8px;height:48px;" />
+            <input id="fbCodeInput" class="cf-input" placeholder="5-char code" maxlength="8" />
+            <button type="button" class="cf-btn" id="fbCodeBtn">Verify</button>
+          </div>
+          <div class="cf-row">
+            <button type="button" class="cf-btn" id="fbSwitchBtn">Use Puzzle Slider</button>
+            <button type="button" class="cf-btn" id="fbReloadBtn">↻</button>
+          </div>`;
+        document.getElementById('fbCodeImg').src = hvChallenge.codeImage;
+        const submit = () => verifyFallback(document.getElementById('fbCodeInput').value);
+        document.getElementById('fbCodeBtn').addEventListener('click', submit);
+        document.getElementById('fbCodeInput').addEventListener('keydown', (e) => {
+          hvMoves++;
+          if (e.key === 'Enter') submit();
+        });
+      } else {
+        boxEl.innerHTML = `
+          <div class="hv-stage" id="fbStage">
+            <img class="hv-bg-img" id="fbBgImg" alt="Puzzle" />
+            <img class="hv-piece-img" id="fbPieceImg" alt="Piece" />
+          </div>
+          <input type="range" class="hv-range" id="fbSlider" min="0" max="${Number(hvChallenge.maxSliderX || 244)}" value="10" />
+          <div class="cf-row" style="margin-top:.55rem;">
+            <span style="font-size:.75rem;color:#a79ec4;">Slide piece into slot</span>
+            <button type="button" class="cf-btn" id="fbSwitchBtn">Use Code</button>
+            <button type="button" class="cf-btn" id="fbReloadBtn">↻</button>
+          </div>`;
+        const bgImg = document.getElementById('fbBgImg');
+        const pcImg = document.getElementById('fbPieceImg');
+        const slider = document.getElementById('fbSlider');
+        bgImg.src = hvChallenge.bgImage;
+        pcImg.src = hvChallenge.pieceImage;
+
+        const positionPiece = (val) => {
+          const w = hvChallenge.bgWidth || 280;
+          const h = hvChallenge.bgHeight || 104;
+          const ps = hvChallenge.pieceSize || 36;
+          pcImg.style.width = ((ps / w) * 100) + '%';
+          pcImg.style.left = ((Number(val || 0) / w) * 100) + '%';
+          pcImg.style.top = ((Number(hvChallenge.pieceY || 24) / h) * 100) + '%';
+        };
+        positionPiece(10);
+        slider.addEventListener('input', (e) => { hvMoves++; positionPiece(e.target.value); });
+        const finish = () => { if (hvMoves >= 1) verifyFallback(Number(slider.value)); };
+        slider.addEventListener('change', finish);
+        slider.addEventListener('pointerup', finish);
+        slider.addEventListener('touchend', finish);
+      }
+
+      document.getElementById('fbSwitchBtn')?.addEventListener('click', () => {
+        hvMode = hvMode === 'slider' ? 'code' : 'slider';
+        loadFallbackChallenge();
+      });
+      document.getElementById('fbReloadBtn')?.addEventListener('click', loadFallbackChallenge);
+    }
+
+    async function verifyFallback(answer) {
+      const r = await fetch('/api/dashboard/auth/human/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challengeToken: hvChallenge?.challengeToken,
+          answer,
+          elapsedMs: Date.now() - hvStartedAt,
+          movesCount: hvMoves
+        })
+      });
+      const d = await r.json();
+      if (!r.ok || !d.humanToken) {
+        setStatus(d.error || 'Try again.', 'is-err');
+        loadFallbackChallenge();
+        return;
+      }
+      await completeGate({ humanToken: d.humanToken });
+    }
+
+    (async function init() {
+      try {
+        const cfg = await fetch('/api/verify/config').then(r => r.json());
+        if (cfg.alreadyVerified) {
+          location.replace(nextUrl);
+          return;
+        }
+        if (cfg.mode === 'turnstile' && cfg.siteKey) {
+          mountTurnstile(cfg.siteKey);
+        } else {
+          await loadFallbackChallenge();
+        }
+      } catch {
+        setStatus('Could not initialize verification. Refresh page.', 'is-err');
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -251,13 +251,14 @@ function classifyRoute(pathname, method) {
     return { tier: 'static', limit: 150 };
   }
   if (pathname.startsWith('/api/public/')) return { tier: 'publicApi', limit: 45 };
-  if (pathname.startsWith('/api/auth/') || pathname.startsWith('/api/dashboard/auth/')) return { tier: 'auth', limit: 35 };
+  if (pathname.startsWith('/api/verify/') || pathname.startsWith('/api/auth/') || pathname.startsWith('/api/dashboard/auth/')) return { tier: 'auth', limit: 35 };
   if (pathname.startsWith('/api/dashboard/')) {
     return method === 'POST' ? { tier: 'dashWrite', limit: 25 } : { tier: 'dashApi', limit: 80 };
   }
   if (pathname.startsWith('/api/dev/') || pathname.startsWith('/api/owner/')) return { tier: 'devApi', limit: 60 };
   if (
     pathname === '/' ||
+    pathname === '/verify' || pathname === '/verify/' ||
     pathname === '/commands' || pathname === '/commands/' ||
     pathname === '/dashboard' || pathname === '/dashboard/' ||
     pathname === '/music' || pathname === '/music/' ||
