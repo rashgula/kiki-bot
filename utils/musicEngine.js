@@ -1,6 +1,6 @@
 // KIKI Bot - High-Reliability Voice Music Engine
-// Supports YouTube search/URL streaming via @distube/ytdl-core + ffmpeg-static,
-// interactive Discord buttons, auto-cleanup, and Web Dashboard live controls.
+// Supports YouTube, YouTube Music, Spotify Playlists/Albums/Tracks, SoundCloud, JioSaavn HD, Audius & Direct Audio URLs,
+// real-time progress tracking, seeking, previous/shuffle/autoplay, lyrics, 24/7 VC Lock, and Premium Web Player controls.
 
 const ffmpegStatic = require('ffmpeg-static');
 if (ffmpegStatic && !process.env.FFMPEG_PATH) {
@@ -14,10 +14,11 @@ const {
   AudioPlayerStatus,
   VoiceConnectionStatus,
   NoSubscriberBehavior,
+  StreamType,
   entersState,
   getVoiceConnection
 } = require('@discordjs/voice');
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType } = require('discord.js');
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits } = require('discord.js');
 const chalk = require('chalk');
 const KikiEmbed = require('./embed.js');
 const KIKI = require('./kiki.js');
@@ -27,6 +28,12 @@ const MusicSources = require('./musicSources.js');
 const queues = new Map(); // guildId -> GuildQueue
 const rejoinTimers = new Map(); // guildId -> timeout
 
+function clampVolume(vol, fallback = 80) {
+  const num = Number(vol);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(num)));
+}
+
 function getGuildMusicConfig(guildId) {
   const cfg = KIKI.loadConfig();
   const gData = cfg.guilds?.[guildId] || {};
@@ -34,8 +41,10 @@ function getGuildMusicConfig(guildId) {
   const stay247Enabled = Boolean(gData.music_247_enabled && lockedChannelId);
   return {
     enabled: gData.music_enabled !== undefined ? Boolean(gData.music_enabled) : true,
-    defaultVolume: Math.max(5, Math.min(150, Number(gData.music_default_volume ?? 80))),
+    defaultVolume: clampVolume(gData.music_default_volume ?? 80, 80),
     djRoleId: gData.music_dj_role_id || '',
+    requestRoleId: gData.music_request_role_id || '',
+    autoplay: Boolean(gData.music_autoplay),
     stay247Enabled,
     lockedChannelId
   };
@@ -49,6 +58,41 @@ function getLockedVoiceChannel(guild) {
   if (!ch) return null;
   if (ch.type !== ChannelType.GuildVoice && ch.type !== ChannelType.GuildStageVoice) return null;
   return ch;
+}
+
+function isMemberAdminOrOwner(guild, member) {
+  if (!guild || !member) return false;
+  if (String(guild.ownerId) === String(member.id)) return true;
+  if (KIKI.isSafe(guild, member.id)) return true;
+  if (member.permissions?.has?.(PermissionFlagsBits.Administrator)) return true;
+  return false;
+}
+
+function checkRequestPermission(guild, member) {
+  if (!guild || !member) return { ok: false, message: 'Member not found.' };
+  const mCfg = getGuildMusicConfig(guild.id);
+  if (!mCfg.requestRoleId || isMemberAdminOrOwner(guild, member)) return { ok: true };
+  if (member.roles?.cache?.has(mCfg.requestRoleId)) return { ok: true };
+  return {
+    ok: false,
+    message: `Song request karne ke liye <@&${mCfg.requestRoleId}> role zaroori hai!`
+  };
+}
+
+function checkDjPermission(guild, member) {
+  if (!guild || !member) return { ok: false, message: 'Member not found.' };
+  const mCfg = getGuildMusicConfig(guild.id);
+  if (!mCfg.djRoleId || isMemberAdminOrOwner(guild, member)) return { ok: true };
+  if (member.roles?.cache?.has(mCfg.djRoleId)) return { ok: true };
+  // If user is the only human listener in the active VC, allow control
+  const q = queues.get(guild.id);
+  const vc = q?.voiceChannelId ? guild.channels.cache.get(q.voiceChannelId) : member.voice?.channel;
+  const humans = vc ? vc.members.filter(m => !m.user?.bot).size : 0;
+  if (humans <= 1) return { ok: true };
+  return {
+    ok: false,
+    message: `Yeh music control use karne ke liye <@&${mCfg.djRoleId}> (DJ Role) chahiye!`
+  };
 }
 
 function checkVoiceAccess(guild, member, { requireVcEvenWhenIdle = false } = {}) {
@@ -88,48 +132,88 @@ function checkVoiceAccess(guild, member, { requireVcEvenWhenIdle = false } = {})
   return { ok: true, lockedChannelId: null };
 }
 
-function buildControlsRow(paused = false, loop = 'off') {
-  const loopLabel = loop === 'track' ? '🔁 Loop: Song' : loop === 'queue' ? '🔁 Loop: Queue' : '🔁 Loop: Off';
-  return new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId('music_toggle')
-      .setLabel(paused ? '▶️ Resume' : '⏸️ Pause')
-      .setStyle(paused ? ButtonStyle.Success : ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId('music_skip')
-      .setLabel('⏭️ Skip')
-      .setStyle(ButtonStyle.Primary),
-    new ButtonBuilder()
-      .setCustomId('music_stop')
-      .setLabel('⏹️ Stop')
-      .setStyle(ButtonStyle.Danger),
-    new ButtonBuilder()
-      .setCustomId('music_loop')
-      .setLabel(loopLabel)
-      .setStyle(ButtonStyle.Secondary),
-    new ButtonBuilder()
-      .setCustomId('music_queue')
-      .setLabel('📜 Queue')
-      .setStyle(ButtonStyle.Secondary)
+function getPositionSeconds(queue) {
+  if (!queue || !queue.current) return 0;
+  let elapsedMs = Number(queue.seekOffsetMs || 0) + Number(queue.accumulatedPlayedMs || 0);
+  if (!queue.paused && queue.startedAtMs > 0) {
+    elapsedMs += Math.max(0, Date.now() - queue.startedAtMs);
+  }
+  const sec = Math.max(0, Math.floor(elapsedMs / 1000));
+  const total = Number(queue.current.lengthSeconds || 0);
+  return total > 0 ? Math.min(total, sec) : sec;
+}
+
+function buildProgressBar(posSec, totalSec, width = 14) {
+  const posStr = MusicSources.formatTrackDuration(posSec);
+  if (!totalSec || totalSec <= 0) {
+    return `\`${posStr}\` \`🔘${'─'.repeat(width - 1)}\` \`Live\``;
+  }
+  const totalStr = MusicSources.formatTrackDuration(totalSec);
+  const ratio = Math.max(0, Math.min(1, posSec / totalSec));
+  const idx = Math.min(width - 1, Math.round(ratio * (width - 1)));
+  const bar = '━'.repeat(idx) + '🔘' + '─'.repeat(Math.max(0, width - 1 - idx));
+  return `\`${posStr}\` \`${bar}\` \`${totalStr}\``;
+}
+
+function buildControlsRows(queueOrPaused = false, loopArg = 'off') {
+  const isQueueObj = queueOrPaused && typeof queueOrPaused === 'object';
+  const paused = isQueueObj ? Boolean(queueOrPaused.paused) : Boolean(queueOrPaused);
+  const loop = isQueueObj ? (queueOrPaused.loop || 'off') : (loopArg || 'off');
+  const hasPrev = isQueueObj ? (queueOrPaused.history?.length || 0) > 0 : false;
+
+  const loopLabel = loop === 'track' ? '🔁 Song' : loop === 'queue' ? '🔁 Queue' : '🔁 Off';
+
+  const row1 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('music_prev').setLabel('⏮️ Prev').setStyle(ButtonStyle.Secondary).setDisabled(!hasPrev),
+    new ButtonBuilder().setCustomId('music_toggle').setLabel(paused ? '▶️ Resume' : '⏸️ Pause').setStyle(paused ? ButtonStyle.Success : ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('music_skip').setLabel('⏭️ Skip').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('music_stop').setLabel('⏹️ Stop').setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId('music_shuffle').setLabel('🔀 Shuffle').setStyle(ButtonStyle.Secondary)
   );
+
+  const row2 = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('music_loop').setLabel(loopLabel).setStyle(loop === 'off' ? ButtonStyle.Secondary : ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('music_voldown').setLabel('🔉 -10%').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('music_volup').setLabel('🔊 +10%').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('music_queue').setLabel('📜 Queue').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId('music_lyrics').setLabel('🎤 Lyrics').setStyle(ButtonStyle.Secondary)
+  );
+
+  return [row1, row2];
+}
+
+function buildControlsRow(paused = false, loop = 'off') {
+  return buildControlsRows(paused, loop)[0];
 }
 
 function buildNowPlayingEmbed(queue) {
-  const track = queue.current;
+  const track = queue?.current;
   if (!track) return KikiEmbed.info('KIKI Music 🎵', 'Abhi koi song play nahi ho raha hai.');
 
+  const mCfg = getGuildMusicConfig(queue.guildId);
+  const posSec = getPositionSeconds(queue);
+  const progress = buildProgressBar(posSec, track.lengthSeconds || 0);
+  const badges = [
+    `🔊 **${queue.volume}%**`,
+    `🔁 **${queue.loop.toUpperCase()}**`,
+    queue.autoplay ? '✨ **Autoplay ON**' : null,
+    mCfg.stay247Enabled ? '🔒 **24/7 VC**' : null
+  ].filter(Boolean).join(' • ');
+
+  const nextTrack = queue.tracks[0];
+
   return KikiEmbed.build({
-    title: '🎵 Now Playing — KIKI Music',
+    title: '🎵 Now Playing — KIKI Premium Music',
     description:
-      `**[${track.title}](${track.url})**\n\n` +
-      `• 👤 **Artist / Channel:** \`${track.author || 'Unknown'}\`\n` +
-      `• ⏱️ **Duration:** \`${track.durationText}\`\n` +
-      `• 🔊 **Volume:** \`${queue.volume}%\` • **Loop:** \`${queue.loop.toUpperCase()}\`\n` +
+      `**[${track.title}](${track.url})**\n` +
+      `by \`${track.author || 'Unknown Artist'}\`\n\n` +
+      `${progress}\n\n` +
+      `${badges}\n` +
       `• 🎧 **Requested By:** ${track.requestedByTag || 'Unknown'}\n` +
-      `• 📜 **Up Next:** \`${queue.tracks.length} song(s) in queue\``,
+      `• 📜 **Up Next:** ${nextTrack ? `\`${nextTrack.title}\` (+${Math.max(0, queue.tracks.length - 1)} more)` : '`Queue empty`'}`,
     color: config.COLORS.PRIMARY || 0x9B59B6,
     thumbnail: track.thumbnail || config.EMBED.THUMBNAIL,
-    footer: { text: `KIKI Music Engine • ${track.activeSource || 'HD Audio'} • VC: ${queue.voiceChannelName || 'Voice Channel'}` },
+    footer: { text: `KIKI Music • ${track.activeSource || 'HD Audio'} • VC: ${queue.voiceChannelName || 'Voice Channel'}` },
     timestamp: true
   });
 }
@@ -158,17 +242,32 @@ const MusicEngine = {
       connection: null,
       player,
       tracks: [],
+      history: [],
+      lastPlayedTrack: null,
+      lastPlaylistImport: null,
       current: null,
       currentResource: null,
       volume: mCfg.defaultVolume,
       loop: 'off',
+      autoplay: mCfg.autoplay,
       paused: false,
+      startedAtMs: 0,
+      accumulatedPlayedMs: 0,
+      seekOffsetMs: 0,
+      suppressNextIdle: false,
       idleTimer: null
     };
 
     player.on(AudioPlayerStatus.Idle, async () => {
+      if (queue.suppressNextIdle) {
+        queue.suppressNextIdle = false;
+        return;
+      }
       const finished = queue.current;
       if (finished) {
+        queue.lastPlayedTrack = finished;
+        queue.history.push(finished);
+        if (queue.history.length > 25) queue.history.shift();
         if (queue.loop === 'track') {
           queue.tracks.unshift(finished);
         } else if (queue.loop === 'queue') {
@@ -177,6 +276,9 @@ const MusicEngine = {
       }
       queue.current = null;
       queue.currentResource = null;
+      queue.startedAtMs = 0;
+      queue.accumulatedPlayedMs = 0;
+      queue.seekOffsetMs = 0;
       await this._playNext(queue).catch(err => {
         console.error('[MUSIC PLAY NEXT ERROR]', err.message);
       });
@@ -190,6 +292,7 @@ const MusicEngine = {
         }).catch(() => {});
       }
       queue.current = null;
+      queue.currentResource = null;
       await this._playNext(queue).catch(() => {});
     });
 
@@ -293,16 +396,60 @@ const MusicEngine = {
     }
   },
 
+  async _playTrackNow(queue, track, seekSec = 0, { announce = true } = {}) {
+    const resolved = await MusicSources.openVerifiedAudioStream(track, seekSec);
+    track.activeSource = resolved.sourceName;
+    queue.current = track;
+    queue.lastPlayedTrack = track;
+    queue.paused = false;
+    queue.seekOffsetMs = Math.max(0, Math.floor(Number(seekSec) || 0)) * 1000;
+    queue.accumulatedPlayedMs = 0;
+    queue.startedAtMs = Date.now();
+
+    const resource = createAudioResource(resolved.stream, {
+      inputType: resolved.isRawPcm ? StreamType.Raw : undefined,
+      inlineVolume: true
+    });
+    if (resource.volume) {
+      resource.volume.setVolume(Math.max(0, Math.min(1, queue.volume / 100)));
+    }
+    queue.currentResource = resource;
+    queue.player.play(resource);
+
+    if (announce && queue.textChannel?.send) {
+      queue.textChannel.send({
+        embeds: [buildNowPlayingEmbed(queue)],
+        components: buildControlsRows(queue)
+      }).catch(() => {});
+    }
+
+    console.log(chalk.magenta(`  🎵 [KIKI MUSIC] Playing "${track.title}" via ${resolved.sourceName} in ${queue.guild.name} (#${queue.voiceChannelName})`));
+    return track;
+  },
+
   async _playNext(queue) {
     if (queue.idleTimer) {
       clearTimeout(queue.idleTimer);
       queue.idleTimer = null;
     }
 
-    const nextTrack = queue.tracks.shift();
+    let nextTrack = queue.tracks.shift();
+
+    // Autoplay: pick a related track when queue finishes
+    if (!nextTrack && queue.autoplay && queue.lastPlayedTrack) {
+      const recentUrls = [
+        queue.lastPlayedTrack.url,
+        ...queue.history.slice(-10).map(t => t.url)
+      ];
+      nextTrack = await MusicSources.findAutoplayTrack(queue.lastPlayedTrack, recentUrls).catch(() => null);
+    }
+
     if (!nextTrack) {
       queue.current = null;
       queue.paused = false;
+      queue.startedAtMs = 0;
+      queue.accumulatedPlayedMs = 0;
+      queue.seekOffsetMs = 0;
       const mCfg = getGuildMusicConfig(queue.guildId);
       if (mCfg.stay247Enabled && mCfg.lockedChannelId === queue.voiceChannelId) {
         return null; // Stay connected 24/7 in locked VC!
@@ -316,9 +463,8 @@ const MusicEngine = {
       return null;
     }
 
-    let resolved;
     try {
-      resolved = await MusicSources.openVerifiedAudioStream(nextTrack);
+      return await this._playTrackNow(queue, nextTrack, 0, { announce: true });
     } catch (err) {
       queue.current = null;
       queue.currentResource = null;
@@ -332,30 +478,9 @@ const MusicEngine = {
       }
       throw err;
     }
-
-    nextTrack.activeSource = resolved.sourceName;
-    queue.current = nextTrack;
-    queue.paused = false;
-
-    const resource = createAudioResource(resolved.stream, { inlineVolume: true });
-    if (resource.volume) {
-      resource.volume.setVolume(Math.max(0.05, Math.min(1.5, queue.volume / 100)));
-    }
-    queue.currentResource = resource;
-    queue.player.play(resource);
-
-    if (queue.textChannel?.send) {
-      queue.textChannel.send({
-        embeds: [buildNowPlayingEmbed(queue)],
-        components: [buildControlsRow(false, queue.loop)]
-      }).catch(() => {});
-    }
-
-    console.log(chalk.magenta(`  🎵 [KIKI MUSIC] Playing "${nextTrack.title}" via ${resolved.sourceName} in ${queue.guild.name} (#${queue.voiceChannelName})`));
-    return nextTrack;
   },
 
-  async play(guild, voiceChannel, textChannel, query, requestedBy = {}) {
+  async play(guild, voiceChannel, textChannel, query, requestedBy = {}, { playNext = false } = {}) {
     const mCfg = getGuildMusicConfig(guild.id);
     if (!mCfg.enabled) {
       throw new Error('Is server me Music System Dashboard se disabled hai.');
@@ -367,30 +492,71 @@ const MusicEngine = {
       }
     }
 
-    const track = await this.searchTrack(query, requestedBy);
+    let importedTracks = [];
+    let playlistInfo = null;
+
+    if (MusicSources.isSpotifyUrl(query)) {
+      const sp = await MusicSources.resolveSpotifyCollectionOrTrack(query, requestedBy);
+      importedTracks = sp.tracks;
+      if (sp.kind === 'playlist' || sp.kind === 'album') {
+        playlistInfo = { ...sp.collection, kind: sp.kind, importedAt: Date.now() };
+      }
+    } else {
+      const track = await this.searchTrack(query, requestedBy);
+      importedTracks = [track];
+    }
+
+    if (!importedTracks.length) {
+      throw new Error('Koi playable track nahi mila!');
+    }
+
     let queue = queues.get(guild.id);
     if (!queue) {
       queue = this._createGuildQueue(guild, voiceChannel, textChannel);
     } else if (textChannel) {
       queue.textChannel = textChannel;
     }
+    if (playlistInfo) {
+      queue.lastPlaylistImport = playlistInfo;
+    }
 
     await this._ensureConnection(queue, voiceChannel);
 
     const wasIdle = !queue.current && queue.player.state.status === AudioPlayerStatus.Idle;
-    queue.tracks.push(track);
-
-    if (wasIdle) {
-      await this._playNext(queue);
-      return { status: 'playing', track, queue };
+    if (playNext) {
+      queue.tracks.unshift(...importedTracks);
+    } else {
+      queue.tracks.push(...importedTracks);
     }
 
-    return { status: 'queued', track, queue, position: queue.tracks.length };
+    if (wasIdle) {
+      const started = await this._playNext(queue);
+      return {
+        status: playlistInfo ? 'playlist' : 'playing',
+        track: started || importedTracks[0],
+        tracksAdded: importedTracks.length,
+        playlistInfo,
+        queue
+      };
+    }
+
+    return {
+      status: playlistInfo ? 'playlist' : 'queued',
+      track: importedTracks[0],
+      tracksAdded: importedTracks.length,
+      playlistInfo,
+      queue,
+      position: playNext ? 1 : queue.tracks.length
+    };
   },
 
   pause(guildId) {
     const q = queues.get(guildId);
-    if (!q || !q.current) return false;
+    if (!q || !q.current || q.paused) return false;
+    if (q.startedAtMs > 0) {
+      q.accumulatedPlayedMs += Math.max(0, Date.now() - q.startedAtMs);
+      q.startedAtMs = 0;
+    }
     q.player.pause();
     q.paused = true;
     return true;
@@ -398,7 +564,8 @@ const MusicEngine = {
 
   resume(guildId) {
     const q = queues.get(guildId);
-    if (!q || !q.current) return false;
+    if (!q || !q.current || !q.paused) return false;
+    q.startedAtMs = Date.now();
     q.player.unpause();
     q.paused = false;
     return true;
@@ -420,13 +587,81 @@ const MusicEngine = {
     if (!q || (!q.current && q.tracks.length === 0)) return null;
     const skipped = q.current;
     if (q.loop === 'track') q.loop = 'off';
+    q.suppressNextIdle = false;
     q.player.stop(true);
     return skipped;
   },
 
+  async previous(guildId) {
+    const q = queues.get(guildId);
+    if (!q || !q.history.length) return null;
+    const prevTrack = q.history.pop();
+    if (q.current) {
+      q.tracks.unshift(q.current);
+    }
+    q.suppressNextIdle = true;
+    try { q.player.stop(true); } catch {}
+    await this._playTrackNow(q, prevTrack, 0, { announce: true });
+    return prevTrack;
+  },
+
+  async seek(guildId, seconds) {
+    const q = queues.get(guildId);
+    if (!q || !q.current) return null;
+    const total = Number(q.current.lengthSeconds || 0);
+    let targetSec = Math.max(0, Math.floor(Number(seconds) || 0));
+    if (total > 1) targetSec = Math.min(total - 1, targetSec);
+    q.suppressNextIdle = true;
+    try { q.player.stop(true); } catch {}
+    await this._playTrackNow(q, q.current, targetSec, { announce: false });
+    return targetSec;
+  },
+
+  shuffle(guildId) {
+    const q = queues.get(guildId);
+    if (!q || q.tracks.length < 2) return q ? q.tracks.length : 0;
+    for (let i = q.tracks.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [q.tracks[i], q.tracks[j]] = [q.tracks[j], q.tracks[i]];
+    }
+    return q.tracks.length;
+  },
+
+  removeTrack(guildId, index) {
+    const q = queues.get(guildId);
+    const idx = Number(index);
+    if (!q || !Number.isInteger(idx) || idx < 0 || idx >= q.tracks.length) return null;
+    const [removed] = q.tracks.splice(idx, 1);
+    return removed || null;
+  },
+
+  clearQueue(guildId) {
+    const q = queues.get(guildId);
+    if (!q) return 0;
+    const count = q.tracks.length;
+    q.tracks = [];
+    return count;
+  },
+
+  moveTrack(guildId, fromIndex, toIndex) {
+    const q = queues.get(guildId);
+    const from = Number(fromIndex);
+    const to = Number(toIndex);
+    if (!q || !Number.isInteger(from) || !Number.isInteger(to)) return false;
+    if (from < 0 || from >= q.tracks.length || to < 0 || to >= q.tracks.length) return false;
+    if (from === to) return true;
+    const [item] = q.tracks.splice(from, 1);
+    q.tracks.splice(to, 0, item);
+    return true;
+  },
+
+  promoteTrack(guildId, index) {
+    return this.moveTrack(guildId, index, 0);
+  },
+
   setVolume(guildId, vol) {
     const q = queues.get(guildId);
-    const clean = Math.max(1, Math.min(150, Math.round(Number(vol) || 80)));
+    const clean = clampVolume(vol, 80);
     if (!q) return null;
     q.volume = clean;
     if (q.currentResource?.volume) {
@@ -446,6 +681,24 @@ const MusicEngine = {
       q.loop = modes[(idx + 1) % modes.length];
     }
     return q.loop;
+  },
+
+  setAutoplay(guildId, enabled = null) {
+    const cfg = KIKI.loadConfig();
+    if (!cfg.guilds) cfg.guilds = {};
+    if (!cfg.guilds[guildId]) cfg.guilds[guildId] = {};
+    const next = typeof enabled === 'boolean' ? enabled : !Boolean(cfg.guilds[guildId].music_autoplay);
+    cfg.guilds[guildId].music_autoplay = next;
+    KIKI.saveConfig(cfg);
+    const q = queues.get(guildId);
+    if (q) q.autoplay = next;
+    return next;
+  },
+
+  async getLyrics(guildId) {
+    const q = queues.get(guildId);
+    if (!q || !q.current) return { found: false, error: 'Abhi koi song play nahi ho raha hai.' };
+    return MusicSources.fetchLyrics(q.current.title, q.current.author);
   },
 
   destroyQueue(guildId, { forceLeave = false } = {}) {
@@ -468,6 +721,10 @@ const MusicEngine = {
     q.current = null;
     q.currentResource = null;
     q.paused = false;
+    q.startedAtMs = 0;
+    q.accumulatedPlayedMs = 0;
+    q.seekOffsetMs = 0;
+    q.suppressNextIdle = true;
     try { q.player.stop(true); } catch {}
 
     if (keep247) {
@@ -486,14 +743,13 @@ const MusicEngine = {
     const mCfg = getGuildMusicConfig(guild.id);
     const botId = guild.members.me?.id || guild.client?.user?.id;
 
-    // Enforce 24/7 VC Lock if bot itself is disconnected or moved to another VC
     if (mCfg.stay247Enabled && mCfg.lockedChannelId) {
       if (botId && (newState.id === botId || oldState.id === botId)) {
         if (newState.channelId !== mCfg.lockedChannelId) {
           this._schedule247Rejoin(guild, 1500);
         }
       }
-      return; // Never auto-disconnect when listeners === 0 in 24/7 mode
+      return;
     }
 
     const q = queues.get(guild.id);
@@ -542,11 +798,18 @@ const MusicEngine = {
       });
     }
 
-    if (customId !== 'music_queue') {
+    if (customId !== 'music_queue' && customId !== 'music_lyrics') {
       const access = checkVoiceAccess(guild, member);
       if (!access.ok) {
         return interaction.reply({
           embeds: [KikiEmbed.error('Voice Channel Required 🔊', access.message)],
+          ephemeral: true
+        });
+      }
+      const djPerm = checkDjPermission(guild, member);
+      if (!djPerm.ok) {
+        return interaction.reply({
+          embeds: [KikiEmbed.error('DJ Role Required 🎧', djPerm.message)],
           ephemeral: true
         });
       }
@@ -556,9 +819,20 @@ const MusicEngine = {
       const paused = this.togglePause(guild.id);
       return interaction.update({
         embeds: [buildNowPlayingEmbed(q)],
-        components: [buildControlsRow(Boolean(paused), q.loop)]
+        components: buildControlsRows(q)
       }).catch(async () => {
         await interaction.reply({ content: paused ? '⏸️ Music Paused!' : '▶️ Music Resumed!', ephemeral: true });
+      });
+    }
+
+    if (customId === 'music_prev') {
+      const prev = await this.previous(guild.id).catch(() => null);
+      if (!prev) {
+        return interaction.reply({ embeds: [KikiEmbed.warn('No Previous Song', 'History me koi pichhla song nahi hai.')], ephemeral: true });
+      }
+      return interaction.reply({
+        embeds: [KikiEmbed.success('Playing Previous ⏮️', `**[${prev.title}](${prev.url})**`)],
+        ephemeral: true
       });
     }
 
@@ -567,6 +841,25 @@ const MusicEngine = {
       return interaction.reply({
         embeds: [KikiEmbed.success('Song Skipped ⏭️', skipped ? `Skipped **${skipped.title}**` : 'Skipped track!')],
         ephemeral: true
+      });
+    }
+
+    if (customId === 'music_shuffle') {
+      const count = this.shuffle(guild.id);
+      return interaction.reply({
+        embeds: [KikiEmbed.success('Queue Shuffled 🔀', `${count} upcoming song(s) shuffle ho gaye!`)],
+        ephemeral: true
+      });
+    }
+
+    if (customId === 'music_voldown' || customId === 'music_volup') {
+      const delta = customId === 'music_volup' ? 10 : -10;
+      const newVol = this.setVolume(guild.id, (q.volume ?? 80) + delta);
+      return interaction.update({
+        embeds: [buildNowPlayingEmbed(q)],
+        components: buildControlsRows(q)
+      }).catch(async () => {
+        await interaction.reply({ content: `🔊 Volume: **${newVol}%**`, ephemeral: true });
       });
     }
 
@@ -585,14 +878,14 @@ const MusicEngine = {
       const nextMode = this.setLoop(guild.id);
       return interaction.update({
         embeds: [buildNowPlayingEmbed(q)],
-        components: [buildControlsRow(q.paused, nextMode)]
+        components: buildControlsRows(q)
       }).catch(async () => {
         await interaction.reply({ content: `🔁 Loop mode: **${nextMode.toUpperCase()}**`, ephemeral: true });
       });
     }
 
     if (customId === 'music_queue') {
-      const lines = q.tracks.slice(0, 12).map((t, i) => `**${i + 1}.** [${t.title}](${t.url}) \`[${t.durationText}]\``);
+      const lines = q.tracks.slice(0, 12).map((t, i) => `**${i + 1}.** [${t.title}](${t.url}) \`[${t.durationText}]\` — *${t.requestedByTag || 'Member'}*`);
       const desc =
         (q.current ? `🎶 **Now Playing:** [${q.current.title}](${q.current.url}) \`[${q.current.durationText}]\`\n\n` : '') +
         (lines.length ? lines.join('\n') : '*Queue khali hai!*');
@@ -601,9 +894,25 @@ const MusicEngine = {
         ephemeral: true
       });
     }
+
+    if (customId === 'music_lyrics') {
+      await interaction.deferReply({ ephemeral: true }).catch(() => {});
+      const lyr = await this.getLyrics(guild.id);
+      if (!lyr.found) {
+        return interaction.editReply({ embeds: [KikiEmbed.warn('Lyrics Unavailable 🎤', lyr.error || 'Lyrics nahi mile.')] }).catch(() => {});
+      }
+      return interaction.editReply({
+        embeds: [KikiEmbed.build({
+          title: `🎤 Lyrics — ${lyr.title}`,
+          description: `${lyr.artist ? `*${lyr.artist}*\n\n` : ''}${lyr.lyrics.slice(0, 3800)}`,
+          color: config.COLORS.PRIMARY,
+          footer: { text: `Source: ${lyr.source}` }
+        })]
+      }).catch(() => {});
+    }
   },
 
-  // Read-only serialized state for Web Dashboard
+  // Read-only serialized state for Web Dashboard & /music player
   getGuildPlayerState(guildId) {
     const q = queues.get(guildId);
     const mCfg = getGuildMusicConfig(guildId);
@@ -613,8 +922,14 @@ const MusicEngine = {
         enabled: mCfg.enabled,
         stay247Enabled: mCfg.stay247Enabled,
         lockedChannelId: mCfg.lockedChannelId,
+        autoplay: mCfg.autoplay,
         defaultVolume: mCfg.defaultVolume,
         djRoleId: mCfg.djRoleId,
+        requestRoleId: mCfg.requestRoleId,
+        positionSec: 0,
+        durationSec: 0,
+        historyCount: 0,
+        lastPlaylistImport: null,
         current: null,
         queue: [],
         paused: false,
@@ -623,32 +938,44 @@ const MusicEngine = {
         voiceChannelName: null
       };
     }
+    const posSec = getPositionSeconds(q);
     return {
       active: Boolean(q.current || q.tracks.length > 0),
       enabled: mCfg.enabled,
       stay247Enabled: mCfg.stay247Enabled,
       lockedChannelId: mCfg.lockedChannelId,
+      autoplay: q.autoplay,
       defaultVolume: mCfg.defaultVolume,
       djRoleId: mCfg.djRoleId,
+      requestRoleId: mCfg.requestRoleId,
       voiceChannelId: q.voiceChannelId,
       voiceChannelName: q.voiceChannelName,
       paused: q.paused,
       loop: q.loop,
       volume: q.volume,
+      positionSec: posSec,
+      durationSec: Number(q.current?.lengthSeconds || 0),
+      historyCount: q.history?.length || 0,
+      lastPlaylistImport: q.lastPlaylistImport || null,
       current: q.current ? {
         title: q.current.title,
         url: q.current.url,
         author: q.current.author,
+        lengthSeconds: Number(q.current.lengthSeconds || 0),
         durationText: q.current.durationText,
         thumbnail: q.current.thumbnail,
+        activeSource: q.current.activeSource || q.current.sourceHint || 'HD',
         requestedByTag: q.current.requestedByTag
       } : null,
-      queue: q.tracks.slice(0, 15).map(t => ({
+      queue: q.tracks.slice(0, 50).map(t => ({
         title: t.title,
         url: t.url,
         author: t.author,
+        lengthSeconds: Number(t.lengthSeconds || 0),
         durationText: t.durationText,
-        requestedByTag: t.requestedByTag
+        thumbnail: t.thumbnail || null,
+        sourceHint: t.sourceHint || 'audio',
+        requestedByTag: t.requestedByTag || 'Member'
       }))
     };
   },
@@ -656,8 +983,12 @@ const MusicEngine = {
   getGuildMusicConfig,
   getLockedVoiceChannel,
   checkVoiceAccess,
+  checkDjPermission,
+  checkRequestPermission,
+  getPositionSeconds,
   buildNowPlayingEmbed,
-  buildControlsRow
+  buildControlsRow,
+  buildControlsRows
 };
 
 module.exports = MusicEngine;

@@ -1,8 +1,8 @@
-# 📜 KIKI • All Bot Commands Directory (1157+ Commands)
+# 📜 KIKI • All Bot Commands Directory (1162+ Commands)
 
 > Complete catalog of all commands loaded in KIKI Gothic Purple Bot.
 > Prefix: `&` | Slash: `/<command>`
-> Last Synchronized: 8/12/2026, 7:44:44 pm
+> Last Synchronized: 8/12/2026, 10:05:49 pm
 
 ═══════════════════════════════════════════════════════════════════
 
@@ -763,19 +763,24 @@
 
 ───────────────────────────────────────────────────────────────────
 
-## 🔮 MUSIC (9 Commands)
+## 🔮 MUSIC (14 Commands)
 
 | Command Name | Aliases | Type | Description |
 | :--- | :--- | :---: | :--- |
+| `autoplay` | `ap` | `Prefix (&) + Slash (/)` | ✨ Toggle automatic related-song Autoplay mode |
 | `loop` | `repeat` | `Prefix (&) + Slash (/)` | 🔁 Toggle music loop mode (off / track / queue) |
+| `lyrics` | `ly` | `Prefix (&) + Slash (/)` | 🎤 Show lyrics for the currently playing song (or search a song) |
 | `nowplaying` | `currentsong`, `songinfo` | `Prefix (&) + Slash (/)` | 🎶 Show the currently playing song |
 | `pause` | — | `Prefix (&) + Slash (/)` | ⏸️ Pause the currently playing song |
 | `play` | `song`, `music`, `bajao` | `Prefix (&) + Slash (/)` | 🎵 Play a song by name or YouTube URL in your voice channel |
+| `previous` | `prev`, `back` | `Prefix (&) + Slash (/)` | ⏮️ Play the previous song from history |
 | `queue` | `q`, `playlist` | `Prefix (&) + Slash (/)` | 📜 View the current music queue |
 | `resume` | — | `Prefix (&) + Slash (/)` | ▶️ Resume paused music |
+| `seek` | `jumpto`, `forward` | `Prefix (&) + Slash (/)` | ⏩ Jump to a specific timestamp in the current song (e.g. 1:30 or 90) |
+| `shuffle` | `mix` | `Prefix (&) + Slash (/)` | 🔀 Shuffle the upcoming music queue |
 | `skip` | `next` | `Prefix (&) + Slash (/)` | ⏭️ Skip the currently playing song |
 | `stop` | `leave`, `dc`, `disconnect` | `Prefix (&) + Slash (/)` | ⏹️ Stop music, clear queue, and leave voice channel |
-| `volume` | `vol` | `Prefix (&) + Slash (/)` | 🔊 Set the music playback volume (1-150) |
+| `volume` | `vol` | `Prefix (&) + Slash (/)` | 🔊 Set the music playback volume (0-100) |
 
 ───────────────────────────────────────────────────────────────────
 

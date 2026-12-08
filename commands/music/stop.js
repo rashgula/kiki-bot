@@ -8,6 +8,10 @@ async function handleStop(guild, member, replyFn) {
   if (!access.ok) {
     return replyFn({ embeds: [KikiEmbed.error('Voice Channel Required 🔊', access.message)], ephemeral: true });
   }
+  const djPerm = MusicEngine.checkDjPermission(guild, member);
+  if (!djPerm.ok) {
+    return replyFn({ embeds: [KikiEmbed.error('DJ Role Required 🎧', djPerm.message)], ephemeral: true });
+  }
   const mCfg = MusicEngine.getGuildMusicConfig(guild.id);
   const q = MusicEngine.getQueue(guild.id);
   if (!q || (mCfg.stay247Enabled && !q.current && q.tracks.length === 0)) {

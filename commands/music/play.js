@@ -12,6 +12,13 @@ async function handlePlay(guild, member, channel, query, replyFn, editFn) {
       ephemeral: true
     });
   }
+  const reqPerm = MusicEngine.checkRequestPermission(guild, member);
+  if (!reqPerm.ok) {
+    return replyFn({
+      embeds: [KikiEmbed.error('Permission Required 🎧', reqPerm.message)],
+      ephemeral: true
+    });
+  }
   const vc = member.voice?.channel;
   if (!vc) {
     return replyFn({
@@ -22,17 +29,33 @@ async function handlePlay(guild, member, channel, query, replyFn, editFn) {
 
   if (!query || !query.trim()) {
     return replyFn({
-      embeds: [KikiEmbed.warn('Song Name Missing 🎵', 'Usage: `&play <song name ya YouTube link>`\nExample: `&play kesariya brahmastra`')],
+      embeds: [KikiEmbed.warn('Song Name Missing 🎵', 'Usage: `&play <song name ya YouTube/Spotify/SoundCloud link>`\nExample: `&play kesariya brahmastra`')],
       ephemeral: true
     });
   }
 
   await replyFn({
-    embeds: [KikiEmbed.info('Searching Song 🔍', `Searching for **\`${query}\`** and joining **${vc.name}**...`)]
+    embeds: [KikiEmbed.info('Searching Song 🔍', `Processing **\`${query.slice(0, 120)}\`** for **${vc.name}**...`)]
   });
 
   try {
     const out = await MusicEngine.play(guild, vc, channel, query, member.user);
+    if (out.playlistInfo) {
+      return editFn({
+        embeds: [KikiEmbed.build({
+          title: `💚 Imported Spotify ${out.playlistInfo.kind === 'album' ? 'Album' : 'Playlist'}`,
+          description:
+            `**[${out.playlistInfo.name}](${out.playlistInfo.url})**\n` +
+            `• 👤 **Creator:** \`${out.playlistInfo.owner || 'Spotify'}\`\n` +
+            `• 🎶 **Songs Added:** \`${out.tracksAdded}\` / \`${out.playlistInfo.totalTracks}\`\n` +
+            `• ▶️ **Now / First Track:** **${out.track?.title || 'Queued'}**\n` +
+            `• 🎧 **Requested By:** ${member.user.tag}`,
+          thumbnail: out.playlistInfo.coverUrl || out.track?.thumbnail || config.EMBED.THUMBNAIL,
+          color: config.COLORS.PRIMARY
+        })]
+      });
+    }
+
     if (out.status === 'queued') {
       return editFn({
         embeds: [KikiEmbed.build({

@@ -1,0 +1,559 @@
+/* KIKI Premium Music Player UI - Dark Obsidian & Violet Aesthetic */
+
+.kmp-shell {
+  --kmp-bg: #0b0814;
+  --kmp-surface: rgba(20, 15, 36, 0.92);
+  --kmp-card: rgba(28, 21, 50, 0.78);
+  --kmp-card-hover: rgba(38, 28, 68, 0.92);
+  --kmp-border: rgba(167, 139, 250, 0.16);
+  --kmp-border-strong: rgba(168, 85, 247, 0.42);
+  --kmp-text: #f5f3ff;
+  --kmp-muted: #a79ec4;
+  --kmp-dim: #796f99;
+  --kmp-accent: #8b5cf6;
+  --kmp-accent-2: #c084fc;
+  --kmp-spotify: #1db954;
+  --kmp-danger: #f43f5e;
+
+  background: radial-gradient(circle at 12% 8%, rgba(139, 92, 246, 0.18), transparent 45%),
+              radial-gradient(circle at 88% 15%, rgba(192, 132, 252, 0.12), transparent 40%),
+              linear-gradient(160deg, #090611 0%, #120c22 55%, #0b0814 100%);
+  color: var(--kmp-text);
+  border-radius: 24px;
+  border: 1px solid var(--kmp-border);
+  padding: 1.35rem;
+  box-shadow: 0 24px 60px -24px rgba(5, 3, 15, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+.kmp-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1.2rem;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--kmp-border);
+}
+
+.kmp-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.kmp-badge-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: rgba(139, 92, 246, 0.16);
+  border: 1px solid rgba(167, 139, 250, 0.32);
+  color: #ddd6fe;
+}
+
+.kmp-badge-live.is-on {
+  background: rgba(29, 185, 84, 0.14);
+  border-color: rgba(29, 185, 84, 0.35);
+  color: #86efac;
+}
+
+.kmp-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+  gap: 1.15rem;
+  align-items: start;
+}
+
+.kmp-card {
+  background: var(--kmp-card);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--kmp-border);
+  border-radius: 20px;
+  padding: 1.2rem;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.kmp-card:hover {
+  border-color: rgba(167, 139, 250, 0.28);
+}
+
+/* Now Playing Hero */
+.kmp-hero {
+  display: flex;
+  gap: 1.15rem;
+  align-items: center;
+  margin-bottom: 1.15rem;
+}
+
+.kmp-art-wrap {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  flex: none;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(192, 132, 252, 0.34);
+  box-shadow: 0 14px 30px -10px rgba(139, 92, 246, 0.45);
+  background: #161026;
+}
+
+.kmp-art-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.5s ease;
+}
+
+.kmp-art-wrap.is-playing img {
+  transform: scale(1.03);
+}
+
+.kmp-track-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.kmp-track-source {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--kmp-accent-2);
+  margin-bottom: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.kmp-track-title {
+  margin: 0 0 0.22rem;
+  font-size: 1.22rem;
+  font-weight: 800;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kmp-track-artist {
+  margin: 0 0 0.5rem;
+  font-size: 0.88rem;
+  color: var(--kmp-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kmp-track-req {
+  font-size: 0.75rem;
+  color: var(--kmp-dim);
+}
+
+/* Animated Music Visualizer */
+.kmp-visualizer {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 28px;
+  margin: 0.55rem 0 0;
+}
+
+.kmp-vis-bar {
+  width: 4px;
+  height: 5px;
+  border-radius: 99px;
+  background: linear-gradient(180deg, #e879f9 0%, #8b5cf6 100%);
+  opacity: 0.45;
+  transition: height 0.2s ease, opacity 0.2s ease;
+}
+
+.kmp-visualizer.is-playing .kmp-vis-bar {
+  opacity: 0.95;
+  animation: kmpVisPulse 1.05s ease-in-out infinite;
+}
+
+.kmp-visualizer.is-playing .kmp-vis-bar:nth-child(2n) { animation-duration: 0.82s; animation-delay: 0.12s; }
+.kmp-visualizer.is-playing .kmp-vis-bar:nth-child(3n) { animation-duration: 1.18s; animation-delay: 0.25s; }
+.kmp-visualizer.is-playing .kmp-vis-bar:nth-child(4n) { animation-duration: 0.74s; animation-delay: 0.38s; }
+.kmp-visualizer.is-playing .kmp-vis-bar:nth-child(5n) { animation-duration: 0.96s; animation-delay: 0.18s; }
+
+@keyframes kmpVisPulse {
+  0%, 100% { height: 6px; }
+  50% { height: 26px; }
+}
+
+/* Seek & Progress Bar */
+.kmp-progress-wrap {
+  margin-bottom: 1rem;
+}
+
+.kmp-seek-range,
+.kmp-vol-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  outline: none;
+  cursor: pointer;
+}
+
+.kmp-seek-range::-webkit-slider-thumb,
+.kmp-vol-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #f5f3ff;
+  border: 2px solid var(--kmp-accent);
+  box-shadow: 0 0 10px rgba(139, 92, 246, 0.7);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.kmp-seek-range::-webkit-slider-thumb:hover,
+.kmp-vol-range::-webkit-slider-thumb:hover {
+  transform: scale(1.18);
+}
+
+.kmp-time-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--kmp-muted);
+  margin-top: 0.35rem;
+}
+
+/* Transport Controls */
+.kmp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  margin-bottom: 1rem;
+}
+
+.kmp-btn {
+  border: 1px solid var(--kmp-border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--kmp-text);
+  border-radius: 12px;
+  padding: 0.55rem 0.85rem;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  transition: all 0.18s ease;
+}
+
+.kmp-btn:hover:not(:disabled) {
+  background: rgba(139, 92, 246, 0.22);
+  border-color: var(--kmp-border-strong);
+  transform: translateY(-1px);
+}
+
+.kmp-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.kmp-btn-play {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  padding: 0;
+  font-size: 1.12rem;
+  background: linear-gradient(135deg, #8b5cf6 0%, #c084fc 100%);
+  border: none;
+  color: #fff;
+  box-shadow: 0 10px 24px -8px rgba(139, 92, 246, 0.75);
+}
+
+.kmp-btn-play:hover:not(:disabled) {
+  transform: scale(1.06);
+  background: linear-gradient(135deg, #9f75ff 0%, #d89dff 100%);
+}
+
+.kmp-btn.is-active {
+  background: rgba(139, 92, 246, 0.28);
+  border-color: var(--kmp-accent-2);
+  color: #f5d0fe;
+}
+
+.kmp-btn-danger:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(244, 63, 94, 0.55);
+}
+
+.kmp-btn-primary {
+  background: linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
+  border-color: rgba(192, 132, 252, 0.45);
+  color: #fff;
+}
+
+.kmp-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #8b5cf6 0%, #c084fc 100%);
+}
+
+.kmp-btn-sm {
+  padding: 0.34rem 0.62rem;
+  font-size: 0.76rem;
+  border-radius: 9px;
+}
+
+/* Volume Bar */
+.kmp-volume-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 14px;
+  background: rgba(11, 8, 20, 0.55);
+  border: 1px solid var(--kmp-border);
+}
+
+.kmp-vol-pct {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--kmp-accent-2);
+  min-width: 40px;
+  text-align: right;
+}
+
+/* Universal Link Input */
+.kmp-input-box {
+  margin-top: 1rem;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.kmp-input,
+.kmp-select {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(11, 8, 20, 0.78);
+  color: #f5f3ff;
+  border: 1px solid var(--kmp-border);
+  border-radius: 12px;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.88rem;
+  outline: none;
+  transition: border-color 0.18s ease;
+}
+
+.kmp-input:focus,
+.kmp-select:focus {
+  border-color: var(--kmp-accent-2);
+}
+
+.kmp-input-actions {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.5rem;
+}
+
+/* Spotify Imported Card */
+.kmp-spotify-card {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(29, 185, 84, 0.14), rgba(20, 15, 36, 0.9));
+  border: 1px solid rgba(29, 185, 84, 0.35);
+  margin-top: 0.9rem;
+}
+
+.kmp-spotify-card img {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex: none;
+}
+
+/* Queue List & Drag-and-Drop */
+.kmp-queue-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.kmp-queue-list {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 410px;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.kmp-q-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 13px;
+  background: rgba(11, 8, 20, 0.62);
+  border: 1px solid var(--kmp-border);
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+  cursor: grab;
+}
+
+.kmp-q-item:hover {
+  background: var(--kmp-card-hover);
+  border-color: rgba(167, 139, 250, 0.34);
+}
+
+.kmp-q-item.is-dragging {
+  opacity: 0.45;
+  border-style: dashed;
+}
+
+.kmp-q-item.is-drag-over {
+  border-color: var(--kmp-accent-2);
+  transform: translateY(-2px);
+}
+
+.kmp-q-handle {
+  color: var(--kmp-dim);
+  font-size: 0.9rem;
+  user-select: none;
+}
+
+.kmp-q-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  object-fit: cover;
+  flex: none;
+  background: #1a1230;
+}
+
+.kmp-q-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.kmp-q-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kmp-q-sub {
+  font-size: 0.74rem;
+  color: var(--kmp-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kmp-q-actions {
+  display: flex;
+  gap: 0.3rem;
+  flex: none;
+}
+
+/* Sub-tabs (Queue / Lyrics / Settings) */
+.kmp-subtabs {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.85rem;
+}
+
+.kmp-subtab {
+  border: 1px solid var(--kmp-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--kmp-muted);
+  border-radius: 10px;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kmp-subtab.is-active {
+  background: rgba(139, 92, 246, 0.25);
+  border-color: var(--kmp-accent-2);
+  color: #fff;
+}
+
+.kmp-lyrics-box {
+  background: rgba(11, 8, 20, 0.65);
+  border: 1px solid var(--kmp-border);
+  border-radius: 14px;
+  padding: 0.9rem;
+  max-height: 390px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  line-height: 1.65;
+  font-size: 0.86rem;
+  color: #e9e2ff;
+}
+
+.kmp-setting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 12px;
+  background: rgba(11, 8, 20, 0.6);
+  border: 1px solid var(--kmp-border);
+}
+
+.kmp-setting-row b { font-size: 0.85rem; display: block; color: #fff; }
+.kmp-setting-row small { font-size: 0.74rem; color: var(--kmp-muted); }
+
+.kmp-status-banner {
+  margin-top: 0.65rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 10px;
+  font-size: 0.8rem;
+  display: none;
+}
+.kmp-status-banner.is-ok {
+  display: block;
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  color: #86efac;
+}
+.kmp-status-banner.is-err {
+  display: block;
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.4);
+  color: #fda4af;
+}
+
+@media (max-width: 920px) {
+  .kmp-grid { grid-template-columns: 1fr; }
+  .kmp-input-actions { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 540px) {
+  .kmp-shell { padding: 0.95rem; }
+  .kmp-hero { flex-direction: column; align-items: flex-start; }
+  .kmp-art-wrap { width: 88px; height: 88px; }
+}

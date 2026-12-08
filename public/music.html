@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KIKI Music Studio | Premium Discord Player</title>
+  <link rel="icon" href="/favicon.png?v=3" type="image/png" />
+  <link rel="stylesheet" href="/styles/kiki.css?v=3" />
+  <link rel="stylesheet" href="/styles/music-player.css?v=1" />
+  <style>
+    body.music-studio-body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at 15% 10%, rgba(139, 92, 246, 0.22), transparent 40%),
+                  radial-gradient(circle at 85% 90%, rgba(192, 132, 252, 0.14), transparent 45%),
+                  #07050e;
+      color: #f5f3ff;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    }
+    .studio-nav {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 1rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.85rem;
+    }
+    .studio-brand {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      color: #fff;
+      text-decoration: none;
+      font-weight: 800;
+      font-size: 1.1rem;
+    }
+    .studio-brand img {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 2px solid #a855f7;
+      object-fit: cover;
+    }
+    .studio-links {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .studio-link-btn {
+      color: #d8cff8;
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 700;
+      padding: 0.45rem 0.85rem;
+      border-radius: 10px;
+      border: 1px solid rgba(167, 139, 250, 0.22);
+      background: rgba(24, 17, 42, 0.72);
+    }
+    .studio-link-btn:hover {
+      border-color: #c084fc;
+      color: #fff;
+    }
+    .studio-main {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 0 1.25rem 3rem;
+    }
+    .studio-guild-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+      margin-bottom: 1rem;
+    }
+    .studio-guild-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.45rem 0.8rem;
+      border-radius: 12px;
+      background: rgba(24, 17, 42, 0.82);
+      border: 1px solid rgba(167, 139, 250, 0.2);
+      color: #e9e2ff;
+      cursor: pointer;
+      font-size: 0.84rem;
+      font-weight: 700;
+    }
+    .studio-guild-pill.is-active {
+      border-color: #c084fc;
+      background: rgba(139, 92, 246, 0.26);
+    }
+    .studio-guild-pill img {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+    .studio-auth-box {
+      max-width: 480px;
+      margin: 4rem auto;
+      padding: 2rem;
+      text-align: center;
+      border-radius: 22px;
+      background: rgba(20, 15, 36, 0.92);
+      border: 1px solid rgba(167, 139, 250, 0.25);
+    }
+  </style>
+</head>
+<body class="music-studio-body">
+  <header class="studio-nav">
+    <a class="studio-brand" href="/dashboard">
+      <img src="/assets/kiki-avatar.png?v=3" alt="KIKI" />
+      <span>KIKI Music Studio</span>
+    </a>
+    <nav class="studio-links">
+      <a class="studio-link-btn" href="/">Home</a>
+      <a class="studio-link-btn" href="/commands">Commands</a>
+      <a class="studio-link-btn" href="/dashboard">Server Dashboard</a>
+    </nav>
+  </header>
+
+  <main class="studio-main">
+    <div id="studioGate" class="studio-auth-box" style="display:none;">
+      <img src="/assets/kiki-avatar.png?v=3" alt="KIKI" style="width:72px;height:72px;border-radius:50%;border:2px solid #a855f7;margin-bottom:.8rem;" />
+      <h2 style="margin:0 0 .45rem;">Connect Discord to Control Music</h2>
+      <p style="margin:0 0 1.2rem;color:#a79ec4;font-size:.9rem;">Verify your Discord account in the Dashboard first to control your server's live Spotify-style player.</p>
+      <a class="studio-link-btn" href="/dashboard" style="background:linear-gradient(135deg,#7c3aed,#a855f7);color:#fff;border:none;padding:.68rem 1.3rem;">Connect Discord →</a>
+    </div>
+
+    <div id="studioGuildBar" class="studio-guild-bar"></div>
+    <div id="studioPlayerMount"></div>
+  </main>
+
+  <script src="/scripts/music-player.js?v=1"></script>
+  <script>
+    function escHtml(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function safeUrl(u) {
+      const s = String(u || '').trim();
+      if (s.startsWith('/') && !s.startsWith('//')) return s;
+      if (/^https?:\/\//i.test(s)) return s;
+      return '/assets/kiki-avatar.png?v=3';
+    }
+
+    const playerCtrl = window.KikiMusicPlayer.createPlayer({});
+    let guilds = [];
+    let activeGuildId = new URLSearchParams(location.search).get('guild') || '';
+
+    async function loadGuild(gid) {
+      activeGuildId = gid;
+      renderGuildBar();
+      const res = await fetch(`/api/dashboard/guild/${gid}`);
+      if (!res.ok) return;
+      const details = await res.json();
+      playerCtrl.mount(document.getElementById('studioPlayerMount'), gid, details);
+    }
+
+    function renderGuildBar() {
+      const bar = document.getElementById('studioGuildBar');
+      bar.innerHTML = guilds.map(g => {
+        const gid = /^\d{17,20}$/.test(String(g.id || '')) ? String(g.id) : '';
+        return `<button type="button" class="studio-guild-pill ${gid === activeGuildId ? 'is-active' : ''}" data-gid="${escHtml(gid)}">
+          <img src="${escHtml(safeUrl(g.iconUrl))}" alt="" />
+          <span>${escHtml(g.name)}</span>
+        </button>`;
+      }).join('');
+      bar.querySelectorAll('.studio-guild-pill').forEach(btn => {
+        btn.addEventListener('click', () => loadGuild(btn.dataset.gid));
+      });
+    }
+
+    (async function init() {
+      const me = await fetch('/api/dashboard/me').then(r => r.json()).catch(() => ({ authenticated: false }));
+      if (!me?.authenticated) {
+        document.getElementById('studioGate').style.display = 'block';
+        return;
+      }
+      const gRes = await fetch('/api/dashboard/guilds').then(r => r.json()).catch(() => ({ guilds: [] }));
+      guilds = gRes.guilds || [];
+      if (!guilds.length) {
+        document.getElementById('studioGate').style.display = 'block';
+        return;
+      }
+      if (!activeGuildId || !guilds.some(g => g.id === activeGuildId)) {
+        activeGuildId = guilds[0].id;
+      }
+      await loadGuild(activeGuildId);
+    })();
+  </script>
+</body>
+</html>

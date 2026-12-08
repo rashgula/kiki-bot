@@ -6,6 +6,8 @@ const MusicEngine = require('../../utils/musicEngine.js');
 async function handleLoop(guild, member, mode, replyFn) {
   const access = MusicEngine.checkVoiceAccess(guild, member);
   if (!access.ok) return replyFn({ embeds: [KikiEmbed.error('Voice Channel Required 🔊', access.message)], ephemeral: true });
+  const djPerm = MusicEngine.checkDjPermission(guild, member);
+  if (!djPerm.ok) return replyFn({ embeds: [KikiEmbed.error('DJ Role Required 🎧', djPerm.message)], ephemeral: true });
   const next = MusicEngine.setLoop(guild.id, mode);
   if (!next) return replyFn({ embeds: [KikiEmbed.warn('Not Playing', 'Abhi koi song play nahi ho raha!')], ephemeral: true });
   return replyFn({ embeds: [KikiEmbed.success('Loop Updated 🔁', `Loop mode ab **${next.toUpperCase()}** par set hai!`)] });

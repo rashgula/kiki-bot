@@ -1,8 +1,8 @@
 {
   "name": "kiki-commands-registry",
   "version": "2.2",
-  "updatedAt": 1796739284592,
-  "totalCommands": 1157,
+  "updatedAt": 1796747749905,
+  "totalCommands": 1162,
   "builtTogetherModules": [
     {
       "module": "Automated Level Roles System (5 - 50)",
@@ -9121,12 +9121,34 @@
     ],
     "music": [
       {
+        "name": "autoplay",
+        "file": "autoplay.js",
+        "category": "music",
+        "description": "✨ Toggle automatic related-song Autoplay mode",
+        "aliases": [
+          "ap"
+        ],
+        "isSlash": true,
+        "isPrefix": true
+      },
+      {
         "name": "loop",
         "file": "loop.js",
         "category": "music",
         "description": "🔁 Toggle music loop mode (off / track / queue)",
         "aliases": [
           "repeat"
+        ],
+        "isSlash": true,
+        "isPrefix": true
+      },
+      {
+        "name": "lyrics",
+        "file": "lyrics.js",
+        "category": "music",
+        "description": "🎤 Show lyrics for the currently playing song (or search a song)",
+        "aliases": [
+          "ly"
         ],
         "isSlash": true,
         "isPrefix": true
@@ -9166,6 +9188,18 @@
         "isPrefix": true
       },
       {
+        "name": "previous",
+        "file": "previous.js",
+        "category": "music",
+        "description": "⏮️ Play the previous song from history",
+        "aliases": [
+          "prev",
+          "back"
+        ],
+        "isSlash": true,
+        "isPrefix": true
+      },
+      {
         "name": "queue",
         "file": "queue.js",
         "category": "music",
@@ -9183,6 +9217,29 @@
         "category": "music",
         "description": "▶️ Resume paused music",
         "aliases": [],
+        "isSlash": true,
+        "isPrefix": true
+      },
+      {
+        "name": "seek",
+        "file": "seek.js",
+        "category": "music",
+        "description": "⏩ Jump to a specific timestamp in the current song (e.g. 1:30 or 90)",
+        "aliases": [
+          "jumpto",
+          "forward"
+        ],
+        "isSlash": true,
+        "isPrefix": true
+      },
+      {
+        "name": "shuffle",
+        "file": "shuffle.js",
+        "category": "music",
+        "description": "🔀 Shuffle the upcoming music queue",
+        "aliases": [
+          "mix"
+        ],
         "isSlash": true,
         "isPrefix": true
       },
@@ -9214,7 +9271,7 @@
         "name": "volume",
         "file": "volume.js",
         "category": "music",
-        "description": "🔊 Set the music playback volume (1-150)",
+        "description": "🔊 Set the music playback volume (0-100)",
         "aliases": [
           "vol"
         ],
@@ -14483,6 +14540,6 @@
         "isPrefix": true
       }
     ],
-    "_total": 1157
+    "_total": 1162
   }
 }

@@ -570,8 +570,10 @@ function buildEditableGuildDetails(guild, cfg, canOwnerControls) {
       music_enabled: gData.music_enabled !== undefined ? Boolean(gData.music_enabled) : true,
       music_247_enabled: Boolean(gData.music_247_enabled),
       music_247_channel_id: gData.music_247_channel_id || '',
+      music_autoplay: Boolean(gData.music_autoplay),
       music_default_volume: Number(gData.music_default_volume ?? 80),
       music_dj_role_id: gData.music_dj_role_id || '',
+      music_request_role_id: gData.music_request_role_id || '',
       security_log_channel_id: gData.security_log_channel_id || cfg.security_log_channel_id || '',
       voice_log_channel_id: gData.voice_log_channel_id || cfg.voice_log_channel_id || '',
       chat_log_channel_id: gData.chat_log_channel_id || cfg.chat_log_channel_id || '',
@@ -595,6 +597,12 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
   if (isGetOrHead && pathname === '/styles/kiki.css') {
     if (serveFileWithType(res, path.join(PUBLIC_DIR, 'waguri-kiki.css'), 'text/css; charset=utf-8', 'public, max-age=600, must-revalidate', req)) return true;
   }
+  if (isGetOrHead && pathname === '/styles/music-player.css') {
+    if (serveFileWithType(res, path.join(PUBLIC_DIR, 'music-player.css'), 'text/css; charset=utf-8', 'public, max-age=300, must-revalidate', req)) return true;
+  }
+  if (isGetOrHead && pathname === '/scripts/music-player.js') {
+    if (serveFileWithType(res, path.join(PUBLIC_DIR, 'music-player.js'), 'application/javascript; charset=utf-8', 'public, max-age=300, must-revalidate', req)) return true;
+  }
 
   // ── 2. Public Website Pages ─────────────────────────────────────
   const pageMap = {
@@ -603,6 +611,10 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     '/commands/': 'commands.html',
     '/dashboard': 'dashboard.html',
     '/dashboard/': 'dashboard.html',
+    '/music': 'music.html',
+    '/music/': 'music.html',
+    '/player': 'music.html',
+    '/player/': 'music.html',
     '/kiki-bot-dashboard': 'dashboard.html',
     '/kiki-bot-dashboard/': 'dashboard.html',
     '/panel': 'dashboard.html',
@@ -613,11 +625,11 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
 
   if (isGetOrHead && pageMap[pathname]) {
     const filePath = path.join(PUBLIC_DIR, pageMap[pathname]);
-    const isDashPage = pageMap[pathname] === 'dashboard.html';
+    const isDashPage = pageMap[pathname] === 'dashboard.html' || pageMap[pathname] === 'music.html';
     const pageHeaders = {
       'X-Frame-Options': 'DENY',
       'Cross-Origin-Opener-Policy': isDashPage ? 'same-origin-allow-popups' : 'same-origin',
-      'Content-Security-Policy': "default-src 'self'; img-src 'self' https://cdn.discordapp.com https://i.ytimg.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' https://cdn.discordapp.com https://i.ytimg.com https://i.scdn.co https://mosaic.scdn.co https://c.saavncdn.com https://i1.sndcdn.com https://*.scdn.co https://*.ytimg.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
     };
     if (serveFileWithType(res, filePath, 'text/html; charset=utf-8', 'no-cache', req, pageHeaders)) {
       return true;
@@ -1224,8 +1236,8 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       return sendJson(res, 200, { success: true }, { 'Set-Cookie': clearSessionCookie() }), true;
     }
 
-    // Match /api/dashboard/guild/:guildId(/settings|/music)?
-    const guildMatch = pathname.match(/^\/api\/dashboard\/guild\/(\d{17,20})(?:\/(settings|music))?$/);
+    // Match /api/dashboard/guild/:guildId(/settings|/music|/music/lyrics)?
+    const guildMatch = pathname.match(/^\/api\/dashboard\/guild\/(\d{17,20})(?:\/(settings|music\/lyrics|music))?$/);
     if (guildMatch) {
       if (!session) {
         return sendJson(res, 401, { error: 'Please connect Discord first to access server dashboard.' }), true;
@@ -1255,13 +1267,25 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         }), true;
       }
 
+      if (method === 'GET' && subAction === 'music') {
+        return sendJson(res, 200, {
+          success: true,
+          musicState: MusicEngine.getGuildPlayerState(guild.id)
+        }), true;
+      }
+
+      if (method === 'GET' && subAction === 'music/lyrics') {
+        const lyr = await MusicEngine.getLyrics(guild.id);
+        return sendJson(res, 200, lyr), true;
+      }
+
       if (method === 'POST' && subAction === 'music') {
         const body = await readJsonBody(req);
         const action = String(body.action || '').toLowerCase();
 
-        if (action === 'play') {
+        if (action === 'play' || action === 'playnext') {
           const query = String(body.query || '').trim();
-          if (!query) return sendJson(res, 400, { error: 'Enter a song name or YouTube URL.' }), true;
+          if (!query) return sendJson(res, 400, { error: 'Enter a song name or YouTube / Spotify / SoundCloud / Audio URL.' }), true;
 
           const member = guild.members.cache.get(session.discordId) || await guild.members.fetch(session.discordId).catch(() => null);
           const mCfg = MusicEngine.getGuildMusicConfig(guild.id);
@@ -1283,23 +1307,83 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
             return sendJson(res, 400, { error: 'Select a Voice Channel or join one in Discord first!' }), true;
           }
 
-          const out = await MusicEngine.play(guild, targetVc, null, query, { id: session.discordId, tag: session.discordTag });
-          return sendJson(res, 200, {
-            success: true,
-            message: out.status === 'queued' ? `Queued: ${out.track.title}` : `Playing: ${out.track.title} in ${targetVc.name}`,
-            musicState: MusicEngine.getGuildPlayerState(guild.id)
-          }), true;
+          try {
+            const out = await MusicEngine.play(guild, targetVc, null, query, { id: session.discordId, tag: session.discordTag }, { playNext: action === 'playnext' });
+            const msg = out.playlistInfo
+              ? `Imported ${out.tracksAdded} songs from "${out.playlistInfo.name}"`
+              : out.status === 'queued'
+                ? `${action === 'playnext' ? 'Playing Next' : 'Queued'}: ${out.track.title}`
+                : `Playing: ${out.track.title} in ${targetVc.name}`;
+            return sendJson(res, 200, {
+              success: true,
+              message: msg,
+              tracksAdded: out.tracksAdded || 1,
+              playlistInfo: out.playlistInfo || null,
+              musicState: MusicEngine.getGuildPlayerState(guild.id)
+            }), true;
+          } catch (err) {
+            return sendJson(res, 400, { error: err.message || 'Could not play requested media.' }), true;
+          }
         }
 
-        if (action === 'toggle') MusicEngine.togglePause(guild.id);
-        else if (action === 'skip') MusicEngine.skip(guild.id);
-        else if (action === 'stop') MusicEngine.destroyQueue(guild.id);
-        else if (action === 'loop') MusicEngine.setLoop(guild.id, body.mode || null);
-        else if (action === 'volume') MusicEngine.setVolume(guild.id, body.volume);
-        else return sendJson(res, 400, { error: 'Unknown music action.' }), true;
+        let actionMsg = 'Music player updated!';
+        if (action === 'toggle') {
+          const paused = MusicEngine.togglePause(guild.id);
+          actionMsg = paused ? 'Paused playback' : 'Resumed playback';
+        } else if (action === 'pause') {
+          MusicEngine.pause(guild.id);
+          actionMsg = 'Paused playback';
+        } else if (action === 'resume') {
+          MusicEngine.resume(guild.id);
+          actionMsg = 'Resumed playback';
+        } else if (action === 'skip') {
+          const sk = MusicEngine.skip(guild.id);
+          actionMsg = sk ? `Skipped: ${sk.title}` : 'Skipped track';
+        } else if (action === 'previous') {
+          const prev = await MusicEngine.previous(guild.id).catch(() => null);
+          if (!prev) return sendJson(res, 400, { error: 'No previous song in history.' }), true;
+          actionMsg = `Playing previous: ${prev.title}`;
+        } else if (action === 'stop') {
+          MusicEngine.destroyQueue(guild.id);
+          actionMsg = 'Stopped playback';
+        } else if (action === 'shuffle') {
+          const cnt = MusicEngine.shuffle(guild.id);
+          actionMsg = `Shuffled ${cnt} queued tracks`;
+        } else if (action === 'loop') {
+          const mode = MusicEngine.setLoop(guild.id, body.mode || null);
+          actionMsg = `Loop: ${(mode || 'off').toUpperCase()}`;
+        } else if (action === 'volume') {
+          const vol = MusicEngine.setVolume(guild.id, body.volume);
+          actionMsg = `Volume set to ${vol ?? 0}%`;
+        } else if (action === 'seek') {
+          const jumped = await MusicEngine.seek(guild.id, body.seconds).catch(() => null);
+          if (jumped === null) return sendJson(res, 400, { error: 'Cannot seek right now.' }), true;
+          actionMsg = `Seeked to ${Math.floor(jumped / 60)}:${String(jumped % 60).padStart(2, '0')}`;
+        } else if (action === 'autoplay') {
+          const ap = MusicEngine.setAutoplay(guild.id, typeof body.enabled === 'boolean' ? body.enabled : null);
+          actionMsg = ap ? 'Autoplay enabled' : 'Autoplay disabled';
+        } else if (action === 'remove') {
+          const rem = MusicEngine.removeTrack(guild.id, body.index);
+          if (!rem) return sendJson(res, 400, { error: 'Track not found at queue index.' }), true;
+          actionMsg = `Removed: ${rem.title}`;
+        } else if (action === 'clear') {
+          const cleared = MusicEngine.clearQueue(guild.id);
+          actionMsg = `Cleared ${cleared} upcoming tracks`;
+        } else if (action === 'move') {
+          const moved = MusicEngine.moveTrack(guild.id, body.fromIndex, body.toIndex);
+          if (!moved) return sendJson(res, 400, { error: 'Invalid queue indices.' }), true;
+          actionMsg = 'Queue order updated';
+        } else if (action === 'promote') {
+          const promoted = MusicEngine.promoteTrack(guild.id, body.index);
+          if (!promoted) return sendJson(res, 400, { error: 'Invalid queue index.' }), true;
+          actionMsg = 'Moved track to Play Next';
+        } else {
+          return sendJson(res, 400, { error: 'Unknown music action.' }), true;
+        }
 
         return sendJson(res, 200, {
           success: true,
+          message: actionMsg,
           musicState: MusicEngine.getGuildPlayerState(guild.id)
         }), true;
       }
@@ -1319,7 +1403,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         const channelFields = [
           'welcome_channel_id', 'leave_channel_id', 'autorole_id',
           'voice_master_category_id', 'voice_master_channel_id', 'voice_master_log_channel_id',
-          'deaf_afk_channel_id', 'chat_level_channel_id', 'level_channel_id', 'music_dj_role_id',
+          'deaf_afk_channel_id', 'chat_level_channel_id', 'level_channel_id', 'music_dj_role_id', 'music_request_role_id',
           'security_log_channel_id', 'voice_log_channel_id', 'chat_log_channel_id', 'log_channel_id'
         ];
         for (const f of channelFields) {
@@ -1331,11 +1415,14 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         if (typeof body.leave_message === 'string') gData.leave_message = body.leave_message.slice(0, 1000);
 
         const boolFields = [
-          'voice_master_enabled', 'deaf_mover_enabled', 'music_enabled', 'music_247_enabled',
+          'voice_master_enabled', 'deaf_mover_enabled', 'music_enabled', 'music_247_enabled', 'music_autoplay',
           'chat_xp_enabled', 'chat_level_alerts', 'level_stack_roles'
         ];
         for (const bf of boolFields) {
           if (typeof body[bf] === 'boolean') gData[bf] = body[bf];
+        }
+        if (typeof body.music_autoplay === 'boolean') {
+          MusicEngine.setAutoplay(guild.id, body.music_autoplay);
         }
         if (body.music_247_channel_id !== undefined) {
           gData.music_247_channel_id = body.music_247_channel_id ? String(body.music_247_channel_id).trim() : null;
@@ -1346,7 +1433,8 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
           MusicEngine.destroyQueue(guild.id, { forceLeave: true });
         }
         if (body.music_default_volume !== undefined) {
-          gData.music_default_volume = Math.max(5, Math.min(150, parseInt(body.music_default_volume, 10) || 80));
+          const parsedVol = parseInt(body.music_default_volume, 10);
+          gData.music_default_volume = Number.isFinite(parsedVol) ? Math.max(0, Math.min(100, parsedVol)) : 80;
         }
 
         if (body.deaf_timeout_minutes !== undefined) {

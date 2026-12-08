@@ -13,7 +13,7 @@ async function handleNowPlaying(guild, member, replyFn) {
   if (!q || !q.current) return replyFn({ embeds: [KikiEmbed.warn('Nothing Playing', 'Abhi koi song play nahi ho raha!')], ephemeral: true });
   return replyFn({
     embeds: [MusicEngine.buildNowPlayingEmbed(q)],
-    components: [MusicEngine.buildControlsRow(q.paused, q.loop)]
+    components: MusicEngine.buildControlsRows(q)
   });
 }
 

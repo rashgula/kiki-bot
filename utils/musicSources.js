@@ -4,8 +4,10 @@
 
 const http = require('http');
 const https = require('https');
+const { spawn } = require('child_process');
 const { Readable, PassThrough } = require('stream');
 const { Ytdl, Client } = require('@distube/ytdl-core');
+const ffmpegStatic = require('ffmpeg-static');
 
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 
@@ -211,6 +213,25 @@ function isSoundCloudUrl(str) {
   return /^(https?:\/\/)?(www\.|m\.)?soundcloud\.com\//i.test(String(str || '').trim());
 }
 
+function isDirectAudioUrl(str) {
+  try {
+    const u = new URL(String(str || '').trim());
+    if (!['http:', 'https:'].includes(u.protocol)) return false;
+    const host = u.hostname.toLowerCase();
+    // SSRF protection: reject localhost & private network hosts
+    if (
+      host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '0.0.0.0' ||
+      host.startsWith('10.') || host.startsWith('192.168.') || host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host) || host.endsWith('.local') || host.endsWith('.internal')
+    ) {
+      return false;
+    }
+    return /\.(mp3|wav|ogg|flac|aac|m4a|opus|webm)(\?.*)?$/i.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
 function cleanSearchTerm(title, author = '') {
   const cleanedTitle = String(title || '')
     .replace(/\([^)]*(official|video|audio|lyrics?|mv|hd|4k|full song)[^)]*\)/gi, ' ')
@@ -237,6 +258,219 @@ function decodeHtmlEntities(str) {
     .replace(/&#39;/g, "'")
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>');
+}
+
+let cachedSpotifyToken = null;
+let cachedSpotifyTokenExpiresAt = 0;
+
+async function getSpotifyAccessToken() {
+  const clientId = String(process.env.SPOTIFY_CLIENT_ID || '').trim();
+  const clientSecret = String(process.env.SPOTIFY_CLIENT_SECRET || '').trim();
+  if (!clientId || !clientSecret) return null;
+
+  if (cachedSpotifyToken && Date.now() < cachedSpotifyTokenExpiresAt) {
+    return cachedSpotifyToken;
+  }
+
+  const creds = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+  const res = await largeHeaderFetch('https://accounts.spotify.com/api/token', {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${creds}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'User-Agent': BROWSER_UA
+    },
+    body: 'grant_type=client_credentials'
+  }).catch(() => null);
+
+  if (!res?.ok) return null;
+  const data = await res.json().catch(() => null);
+  if (!data?.access_token) return null;
+
+  cachedSpotifyToken = data.access_token;
+  cachedSpotifyTokenExpiresAt = Date.now() + Math.max(60, Number(data.expires_in || 3600) - 60) * 1000;
+  return cachedSpotifyToken;
+}
+
+async function parseSpotifyUrl(rawUrl) {
+  let cleanUrl = String(rawUrl || '').trim();
+  if (/spotify\.link|spoti\.fi/i.test(cleanUrl)) {
+    const redir = await largeHeaderFetch(cleanUrl, { headers: { 'User-Agent': BROWSER_UA } }).catch(() => null);
+    if (redir?.url) cleanUrl = redir.url;
+  }
+  cleanUrl = cleanUrl.split('?')[0];
+  const m = cleanUrl.match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?(track|playlist|album)\/([a-zA-Z0-9]+)/i);
+  return {
+    kind: m ? m[1].toLowerCase() : 'track',
+    id: m ? m[2] : null,
+    cleanUrl
+  };
+}
+
+function mapSpotifyApiTrack(item, fallbackCover, requestedBy = {}) {
+  if (!item?.name) return null;
+  const artists = Array.isArray(item.artists) ? item.artists.map(a => a?.name).filter(Boolean).join(', ') : '';
+  const durationSec = Math.round(Number(item.duration_ms || 0) / 1000);
+  const cover = item.album?.images?.[0]?.url || fallbackCover || null;
+  const spotifyUrl = item.external_urls?.spotify || (item.id ? `https://open.spotify.com/track/${item.id}` : 'https://open.spotify.com');
+  return {
+    title: item.name,
+    url: spotifyUrl,
+    author: artists || 'Spotify',
+    lengthSeconds: durationSec,
+    durationText: formatTrackDuration(durationSec),
+    thumbnail: cover,
+    searchQuery: cleanSearchTerm(item.name, artists),
+    sourceHint: 'spotify',
+    requestedById: requestedBy.id || null,
+    requestedByTag: requestedBy.tag || requestedBy.username || 'Member'
+  };
+}
+
+async function resolveSpotifyEmbedFallback(kind, id, cleanUrl, requestedBy = {}) {
+  const embedRes = await largeHeaderFetch(`https://open.spotify.com/embed/${kind}/${id}`, {
+    headers: { 'User-Agent': BROWSER_UA }
+  }).catch(() => null);
+  if (!embedRes?.ok) return null;
+  const html = await embedRes.text().catch(() => '');
+  const nextMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
+  if (!nextMatch?.[1]) return null;
+  let parsed = null;
+  try { parsed = JSON.parse(nextMatch[1]); } catch { return null; }
+
+  const entity = parsed?.props?.pageProps?.state?.data?.entity;
+  if (!entity) return null;
+
+  const cover = entity.visualIdentity?.image?.[0]?.url || entity.coverArt?.sources?.[0]?.url || null;
+  const name = entity.name || entity.title || 'Spotify Collection';
+  const trackList = Array.isArray(entity.trackList) ? entity.trackList : [];
+  const tracks = trackList.slice(0, 50).map(t => {
+    const title = t?.title || t?.name || '';
+    const artist = t?.subtitle || '';
+    const durSec = Math.round(Number(t?.duration || 0) / 1000);
+    if (!title) return null;
+    return {
+      title,
+      url: t?.uri ? `https://open.spotify.com/track/${String(t.uri).split(':').pop()}` : cleanUrl,
+      author: artist || 'Spotify',
+      lengthSeconds: durSec,
+      durationText: formatTrackDuration(durSec),
+      thumbnail: cover,
+      searchQuery: cleanSearchTerm(title, artist),
+      sourceHint: 'spotify',
+      requestedById: requestedBy.id || null,
+      requestedByTag: requestedBy.tag || requestedBy.username || 'Member'
+    };
+  }).filter(Boolean);
+
+  if (tracks.length === 0) return null;
+  return {
+    kind,
+    collection: {
+      name,
+      owner: entity.subtitle || 'Spotify',
+      coverUrl: cover,
+      totalTracks: trackList.length,
+      importedCount: tracks.length,
+      url: cleanUrl
+    },
+    tracks
+  };
+}
+
+async function resolveSpotifyCollectionOrTrack(rawUrl, requestedBy = {}) {
+  const { kind, id, cleanUrl } = await parseSpotifyUrl(rawUrl);
+
+  // 1. Official Spotify Web API when OAuth client credentials are configured
+  const token = id ? await getSpotifyAccessToken() : null;
+  if (token && id) {
+    const headers = { Authorization: `Bearer ${token}`, 'User-Agent': BROWSER_UA };
+    if (kind === 'track') {
+      const r = await largeHeaderFetch(`https://api.spotify.com/v1/tracks/${encodeURIComponent(id)}`, { headers }).catch(() => null);
+      if (r?.ok) {
+        const data = await r.json().catch(() => null);
+        const mapped = mapSpotifyApiTrack(data, null, requestedBy);
+        if (mapped) {
+          return {
+            kind: 'track',
+            collection: { name: mapped.title, owner: mapped.author, coverUrl: mapped.thumbnail, totalTracks: 1, importedCount: 1, url: cleanUrl },
+            tracks: [mapped]
+          };
+        }
+      }
+    } else if (kind === 'playlist') {
+      const r = await largeHeaderFetch(`https://api.spotify.com/v1/playlists/${encodeURIComponent(id)}?market=IN`, { headers }).catch(() => null);
+      if (r?.ok) {
+        const data = await r.json().catch(() => null);
+        const cover = data?.images?.[0]?.url || null;
+        const items = Array.isArray(data?.tracks?.items) ? data.tracks.items : [];
+        const tracks = items.slice(0, 50).map(it => mapSpotifyApiTrack(it?.track, cover, requestedBy)).filter(Boolean);
+        if (tracks.length > 0) {
+          return {
+            kind: 'playlist',
+            collection: {
+              name: data.name || 'Spotify Playlist',
+              owner: data.owner?.display_name || 'Spotify',
+              coverUrl: cover,
+              totalTracks: data.tracks?.total || tracks.length,
+              importedCount: tracks.length,
+              url: cleanUrl
+            },
+            tracks
+          };
+        }
+      }
+    } else if (kind === 'album') {
+      const r = await largeHeaderFetch(`https://api.spotify.com/v1/albums/${encodeURIComponent(id)}?market=IN`, { headers }).catch(() => null);
+      if (r?.ok) {
+        const data = await r.json().catch(() => null);
+        const cover = data?.images?.[0]?.url || null;
+        const items = Array.isArray(data?.tracks?.items) ? data.tracks.items : [];
+        const tracks = items.slice(0, 50).map(it => mapSpotifyApiTrack({ ...it, album: { images: data?.images || [] } }, cover, requestedBy)).filter(Boolean);
+        if (tracks.length > 0) {
+          return {
+            kind: 'album',
+            collection: {
+              name: data.name || 'Spotify Album',
+              owner: data.artists?.map(a => a.name).join(', ') || 'Spotify',
+              coverUrl: cover,
+              totalTracks: data.total_tracks || tracks.length,
+              importedCount: tracks.length,
+              url: cleanUrl
+            },
+            tracks
+          };
+        }
+      }
+    }
+  }
+
+  // 2. Embed JSON fallback for playlists/albums when Spotify OAuth env vars are not yet configured
+  if ((kind === 'playlist' || kind === 'album') && id) {
+    const emb = await resolveSpotifyEmbedFallback(kind, id, cleanUrl, requestedBy).catch(() => null);
+    if (emb) return emb;
+    throw new Error('Spotify Playlist/Album import karne ke liye SPOTIFY_CLIENT_ID aur SPOTIFY_CLIENT_SECRET set karein (ya playlist public honi chahiye).');
+  }
+
+  // 3. Single track fallback via oEmbed / HTML meta
+  const single = await resolveSpotifyQuery(cleanUrl);
+  const track = {
+    title: single.title || single.searchQuery,
+    url: single.spotifyUrl,
+    author: single.artist || 'Spotify',
+    lengthSeconds: 0,
+    durationText: 'Auto',
+    thumbnail: single.thumbnail,
+    searchQuery: single.searchQuery,
+    sourceHint: 'spotify',
+    requestedById: requestedBy.id || null,
+    requestedByTag: requestedBy.tag || requestedBy.username || 'Member'
+  };
+  return {
+    kind: 'track',
+    collection: { name: track.title, owner: track.author, coverUrl: track.thumbnail, totalTracks: 1, importedCount: 1, url: cleanUrl },
+    tracks: [track]
+  };
 }
 
 async function resolveSpotifyQuery(rawUrl) {
@@ -477,6 +711,23 @@ async function searchTrackMetadata(query, requestedBy = {}) {
     requestedByTag: requestedBy.tag || requestedBy.username || 'Member'
   };
 
+  if (isDirectAudioUrl(searchQuery)) {
+    const parsed = new URL(searchQuery);
+    const fileName = decodeURIComponent(parsed.pathname.split('/').pop() || 'Direct Audio');
+    return {
+      title: fileName.replace(/\.[a-z0-9]+$/i, '') || 'Direct Audio Stream',
+      url: searchQuery,
+      streamUrl: searchQuery,
+      author: parsed.hostname,
+      lengthSeconds: 0,
+      durationText: 'Stream',
+      thumbnail: null,
+      searchQuery,
+      sourceHint: 'direct',
+      ...reqMeta
+    };
+  }
+
   if (isSoundCloudUrl(searchQuery)) {
     const sc = await resolveSoundCloudStream(searchQuery);
     if (sc) {
@@ -562,9 +813,66 @@ async function searchTrackMetadata(query, requestedBy = {}) {
   throw new Error(`"${searchQuery}" ke liye koi playable song nahi mila!`);
 }
 
-async function openVerifiedAudioStream(track) {
+function spawnSeekFfmpegFromUrl(mediaUrl, seekSeconds) {
+  const ffmpegBin = process.env.FFMPEG_PATH || ffmpegStatic;
+  if (!ffmpegBin) throw new Error('ffmpeg binary missing for seek');
+  const args = [
+    '-ss', String(Math.max(0, Math.floor(seekSeconds))),
+    '-reconnect', '1',
+    '-reconnect_streamed', '1',
+    '-reconnect_delay_max', '3',
+    '-i', mediaUrl,
+    '-vn',
+    '-f', 's16le',
+    '-ar', '48000',
+    '-ac', '2',
+    'pipe:1'
+  ];
+  const proc = spawn(ffmpegBin, args, { stdio: ['ignore', 'pipe', 'ignore'] });
+  proc.stdout.on('close', () => { try { proc.kill('SIGKILL'); } catch {} });
+  return bufferFirstChunkAndPipe(proc.stdout, 14000);
+}
+
+function spawnSeekFfmpegFromStream(inputStream, seekSeconds) {
+  const ffmpegBin = process.env.FFMPEG_PATH || ffmpegStatic;
+  if (!ffmpegBin) throw new Error('ffmpeg binary missing for seek');
+  const args = [
+    '-i', 'pipe:0',
+    '-ss', String(Math.max(0, Math.floor(seekSeconds))),
+    '-vn',
+    '-f', 's16le',
+    '-ar', '48000',
+    '-ac', '2',
+    'pipe:1'
+  ];
+  const proc = spawn(ffmpegBin, args, { stdio: ['pipe', 'pipe', 'ignore'] });
+  inputStream.pipe(proc.stdin).on('error', () => {});
+  proc.stdin.on('error', () => {});
+  proc.stdout.on('close', () => {
+    try { inputStream.destroy(); } catch {}
+    try { proc.kill('SIGKILL'); } catch {}
+  });
+  return bufferFirstChunkAndPipe(proc.stdout, 16000);
+}
+
+async function openVerifiedAudioStream(track, seekSeconds = 0) {
   const attempts = [];
   const fallbackQuery = track.searchQuery || cleanSearchTerm(track.title, track.author);
+  const seekSec = Math.max(0, Math.floor(Number(seekSeconds) || 0));
+
+  // 0. Direct audio URL (.mp3, .ogg, .flac, .aac, .m4a, .wav)
+  if (track.sourceHint === 'direct' && track.streamUrl) {
+    try {
+      if (seekSec > 0) {
+        const pcm = await spawnSeekFfmpegFromUrl(track.streamUrl, seekSec);
+        return { stream: pcm, sourceName: 'Direct Audio', isRawPcm: true, resolvedTitle: track.title };
+      }
+      const verified = await openHttpAudioStream(track.streamUrl);
+      return { stream: verified, sourceName: 'Direct Audio', isRawPcm: false, resolvedTitle: track.title };
+    } catch (err) {
+      attempts.push(`Direct: ${err.message}`);
+    }
+  }
 
   // 1. YouTube (VisionOS — zero player JS solver!)
   if (track.sourceHint === 'youtube' || isYoutubeUrl(track.url)) {
@@ -573,8 +881,12 @@ async function openVerifiedAudioStream(track) {
       const ytStream = await ytdl.download(target, {
         filter: f => f.hasAudio && !f.hasVideo
       });
+      if (seekSec > 0) {
+        const pcm = await spawnSeekFfmpegFromStream(ytStream, seekSec);
+        return { stream: pcm, sourceName: 'YouTube', isRawPcm: true, resolvedTitle: track.title };
+      }
       const verified = await bufferFirstChunkAndPipe(ytStream, 12000);
-      return { stream: verified, sourceName: 'YouTube', resolvedTitle: track.title };
+      return { stream: verified, sourceName: 'YouTube', isRawPcm: false, resolvedTitle: track.title };
     } catch (err) {
       attempts.push(`YouTube: ${err.message}`);
     }
@@ -586,8 +898,12 @@ async function openVerifiedAudioStream(track) {
     if (jio?.jioSaavnUrls?.length) {
       for (const cdnUrl of jio.jioSaavnUrls) {
         try {
+          if (seekSec > 0) {
+            const pcm = await spawnSeekFfmpegFromUrl(cdnUrl, seekSec);
+            return { stream: pcm, sourceName: 'JioSaavn HD', isRawPcm: true, resolvedTitle: jio.title || track.title };
+          }
           const verified = await openHttpAudioStream(cdnUrl);
-          return { stream: verified, sourceName: 'JioSaavn HD', resolvedTitle: jio.title || track.title };
+          return { stream: verified, sourceName: 'JioSaavn HD', isRawPcm: false, resolvedTitle: jio.title || track.title };
         } catch (err) {
           attempts.push(`JioSaavn(${cdnUrl.slice(-8)}): ${err.message}`);
         }
@@ -603,8 +919,12 @@ async function openVerifiedAudioStream(track) {
       ? track
       : await resolveSoundCloudStream(fallbackQuery);
     if (sc?.streamUrl) {
+      if (seekSec > 0) {
+        const pcm = await spawnSeekFfmpegFromUrl(sc.streamUrl, seekSec);
+        return { stream: pcm, sourceName: 'SoundCloud', isRawPcm: true, resolvedTitle: sc.title || track.title };
+      }
       const verified = await openHttpAudioStream(sc.streamUrl);
-      return { stream: verified, sourceName: 'SoundCloud', resolvedTitle: sc.title || track.title };
+      return { stream: verified, sourceName: 'SoundCloud', isRawPcm: false, resolvedTitle: sc.title || track.title };
     }
   } catch (err) {
     attempts.push(`SoundCloud: ${err.message}`);
@@ -616,14 +936,127 @@ async function openVerifiedAudioStream(track) {
       ? track
       : await resolveAudiusTrack(fallbackQuery);
     if (aud?.streamUrl) {
+      if (seekSec > 0) {
+        const pcm = await spawnSeekFfmpegFromUrl(aud.streamUrl, seekSec);
+        return { stream: pcm, sourceName: 'Audius', isRawPcm: true, resolvedTitle: aud.title || track.title };
+      }
       const verified = await openHttpAudioStream(aud.streamUrl);
-      return { stream: verified, sourceName: 'Audius', resolvedTitle: aud.title || track.title };
+      return { stream: verified, sourceName: 'Audius', isRawPcm: false, resolvedTitle: aud.title || track.title };
     }
   } catch (err) {
     attempts.push(`Audius: ${err.message}`);
   }
 
   throw new Error(`Koi audio source stream nahi ho saka (${attempts.slice(0, 3).join(' | ') || 'no stream'})`);
+}
+
+const LYRICS_CACHE = new Map();
+
+async function fetchLyrics(title, artist = '') {
+  const cleanTitle = cleanSearchTerm(title, '');
+  const cleanArtist = String(artist || '').replace(/\b(vevo|official|topic|youtube|jiosaavn|soundcloud|spotify)\b/gi, '').trim();
+  if (!cleanTitle) return { found: false, error: 'Song title required for lyrics.' };
+
+  const cacheKey = `${cleanTitle.toLowerCase()}::${cleanArtist.toLowerCase()}`;
+  if (LYRICS_CACHE.has(cacheKey)) return LYRICS_CACHE.get(cacheKey);
+
+  let result = null;
+
+  // 1. LRCLIB public lyrics API
+  const q = `${cleanTitle} ${cleanArtist}`.trim();
+  const lrcRes = await largeHeaderFetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`, {
+    headers: { 'User-Agent': BROWSER_UA }
+  }).catch(() => null);
+  if (lrcRes?.ok) {
+    const list = await lrcRes.json().catch(() => []);
+    const hit = Array.isArray(list) ? list.find(x => x?.plainLyrics || x?.syncedLyrics) : null;
+    if (hit) {
+      const text = hit.plainLyrics || String(hit.syncedLyrics || '').replace(/\[\d{2}:\d{2}(?:\.\d+)?\]\s*/g, '');
+      if (text.trim()) {
+        result = {
+          found: true,
+          title: hit.trackName || cleanTitle,
+          artist: hit.artistName || cleanArtist || 'Unknown',
+          source: 'LRCLIB',
+          lyrics: text.trim().slice(0, 8000)
+        };
+      }
+    }
+  }
+
+  // 2. Fallback to lyrics.ovh
+  if (!result && cleanArtist) {
+    const ovhRes = await largeHeaderFetch(
+      `https://api.lyrics.ovh/v1/${encodeURIComponent(cleanArtist)}/${encodeURIComponent(cleanTitle)}`,
+      { headers: { 'User-Agent': BROWSER_UA } }
+    ).catch(() => null);
+    if (ovhRes?.ok) {
+      const ovh = await ovhRes.json().catch(() => null);
+      if (ovh?.lyrics?.trim()) {
+        result = {
+          found: true,
+          title: cleanTitle,
+          artist: cleanArtist,
+          source: 'Lyrics.ovh',
+          lyrics: ovh.lyrics.trim().slice(0, 8000)
+        };
+      }
+    }
+  }
+
+  if (!result) {
+    result = { found: false, title: cleanTitle, artist: cleanArtist, error: 'Is song ke lyrics available nahi hain.' };
+  }
+
+  if (LYRICS_CACHE.size >= 200) {
+    const first = LYRICS_CACHE.keys().next().value;
+    if (first !== undefined) LYRICS_CACHE.delete(first);
+  }
+  LYRICS_CACHE.set(cacheKey, result);
+  return result;
+}
+
+async function findAutoplayTrack(lastTrack, excludeUrls = [], requestedBy = { id: 'autoplay', tag: 'Autoplay ✨' }) {
+  if (!lastTrack) return null;
+  const blocked = new Set((excludeUrls || []).map(u => String(u || '').toLowerCase()));
+  const artistClean = String(lastTrack.author || '').replace(/\b(vevo|official|topic|youtube|jiosaavn|soundcloud|spotify)\b/gi, '').trim();
+  const seedQuery = artistClean && artistClean.length >= 2 ? `${artistClean} hit songs` : `${cleanSearchTerm(lastTrack.title)} mix`;
+
+  // Try YouTube search results for variety
+  try {
+    const results = await ytdl.search(seedQuery);
+    const items = Array.isArray(results) ? results : (results?.results || []);
+    for (const hit of items) {
+      if (!hit?.url || hit.isUpcoming) continue;
+      if (blocked.has(String(hit.url).toLowerCase())) continue;
+      if (hit.title && lastTrack.title && hit.title.toLowerCase() === lastTrack.title.toLowerCase()) continue;
+      const thumbs = hit.thumbnails || [];
+      return {
+        title: hit.title || hit.name || 'Autoplay Track',
+        url: hit.url,
+        author: hit.author?.name || artistClean || 'YouTube',
+        lengthSeconds: Number(hit.lengthSeconds || 0),
+        durationText: formatTrackDuration(hit.lengthSeconds),
+        thumbnail: thumbs[thumbs.length - 1]?.url || null,
+        searchQuery: cleanSearchTerm(hit.title || hit.name, hit.author?.name),
+        sourceHint: 'youtube',
+        requestedById: requestedBy.id || 'autoplay',
+        requestedByTag: requestedBy.tag || 'Autoplay ✨'
+      };
+    }
+  } catch {}
+
+  const jio = await searchJioSaavn(`${seedQuery} remix`).catch(() => null);
+  if (jio && !blocked.has(String(jio.url || '').toLowerCase())) {
+    return {
+      ...jio,
+      searchQuery: cleanSearchTerm(jio.title, jio.author),
+      sourceHint: 'jiosaavn',
+      requestedById: requestedBy.id || 'autoplay',
+      requestedByTag: requestedBy.tag || 'Autoplay ✨'
+    };
+  }
+  return null;
 }
 
 module.exports = {
@@ -634,10 +1067,14 @@ module.exports = {
   isYoutubeUrl,
   isSpotifyUrl,
   isSoundCloudUrl,
+  isDirectAudioUrl,
   resolveSpotifyQuery,
+  resolveSpotifyCollectionOrTrack,
   searchJioSaavn,
   resolveSoundCloudStream,
   resolveAudiusTrack,
   searchTrackMetadata,
-  openVerifiedAudioStream
+  openVerifiedAudioStream,
+  fetchLyrics,
+  findAutoplayTrack
 };

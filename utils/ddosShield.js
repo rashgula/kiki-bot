@@ -244,7 +244,9 @@ function classifyRoute(pathname, method) {
     pathname === '/assets/kiki-banner.png' ||
     pathname === '/favicon.png' ||
     pathname === '/favicon.ico' ||
-    pathname === '/styles/kiki.css'
+    pathname === '/styles/kiki.css' ||
+    pathname === '/styles/music-player.css' ||
+    pathname === '/scripts/music-player.js'
   ) {
     return { tier: 'static', limit: 150 };
   }
@@ -258,6 +260,8 @@ function classifyRoute(pathname, method) {
     pathname === '/' ||
     pathname === '/commands' || pathname === '/commands/' ||
     pathname === '/dashboard' || pathname === '/dashboard/' ||
+    pathname === '/music' || pathname === '/music/' ||
+    pathname === '/player' || pathname === '/player/' ||
     pathname === '/kiki-bot-dashboard' || pathname === '/kiki-bot-dashboard/' ||
     pathname === '/panel' || pathname === '/login' ||
     pathname === '/privacy' || pathname === '/terms' ||
