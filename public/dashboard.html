@@ -7,6 +7,7 @@
   <link rel="icon" href="/favicon.png?v=3" type="image/png" />
   <link rel="stylesheet" href="/styles/kiki.css?v=3" />
   <link rel="stylesheet" href="/styles/music-player.css?v=1" />
+  <link rel="stylesheet" href="/styles/custom-theme.css?v=1" />
   <style>
     .connect-gate {
       max-width: 540px; margin: 2vh auto 0; background: #fffdf9;
@@ -365,7 +366,10 @@
             <b id="authBannerTitle">Connected</b>
             <div style="font-size:.86rem;color:var(--ink-2);" id="authBannerDesc"></div>
           </div>
-          <a class="wg-btn wg-btn-ghost wg-btn-sm" id="addBotTopBtn" target="_blank" rel="noopener">➕ Add KIKI to Server</a>
+          <div style="display:flex;gap:.5rem;flex-wrap:wrap;">
+            <button type="button" class="wg-btn wg-btn-ghost wg-btn-sm" onclick="openCustomThemeStudio()">🎨 Custom Theme</button>
+            <a class="wg-btn wg-btn-ghost wg-btn-sm" id="addBotTopBtn" target="_blank" rel="noopener">➕ Add KIKI to Server</a>
+          </div>
         </div>
 
         <div id="noGuildsCard" class="dash-panel" style="display:none;text-align:center;padding:2.5rem 1.5rem;">
@@ -387,6 +391,8 @@
             <button class="dash-nav-btn" data-tab="welcome">👋 Welcome &amp; AutoRole</button>
             <button class="dash-nav-btn" data-tab="logging">📜 Audit Logging</button>
             <hr style="border:none;border-top:1px solid var(--line);margin:.5rem 0;" />
+            <button class="dash-nav-btn" data-tab="customtheme">🎨 Custom Theme</button>
+            <hr style="border:none;border-top:1px solid var(--line);margin:.5rem 0;" />
             <a class="dash-nav-btn" href="/commands">⚡ Command Library</a>
             <a class="dash-nav-btn" href="/dev">🛠️ Developer Studio</a>
           </aside>
@@ -402,6 +408,7 @@
   <div class="dash-toast" id="dashToast"></div>
 
   <script src="/scripts/music-player.js?v=1"></script>
+  <script src="/scripts/custom-theme.js?v=1"></script>
   <script>
     let guilds = [];
     let selectedGuildId = null;
@@ -803,6 +810,17 @@
 
     function renderTab() {
       const el = document.getElementById('tabContent');
+      if (musicPlayerCtrl && activeTab !== 'music') {
+        musicPlayerCtrl.unmount();
+      }
+      if (activeTab === 'customtheme') {
+        if (window.KikiCustomTheme) {
+          window.KikiCustomTheme.mountStudio(el, { onToast: showToast });
+        } else {
+          el.innerHTML = '<p>Custom Theme module failed to load. Refresh page.</p>';
+        }
+        return;
+      }
       if (!guildDetails || !guildDetails.guild) {
         el.innerHTML = '<p>Select a server above.</p>';
         return;
@@ -812,10 +830,6 @@
       const s = guildDetails.settings || {};
       const ch = guildDetails.channels || { text: [], voice: [], categories: [] };
       const roles = guildDetails.roles || [];
-
-      if (musicPlayerCtrl && activeTab !== 'music') {
-        musicPlayerCtrl.unmount();
-      }
       if (activeTab === 'overview') {
         const sum = g.summary;
         el.innerHTML = `
@@ -962,6 +976,16 @@
         `;
       }
     }
+
+    window.openCustomThemeStudio = function() {
+      activeTab = 'customtheme';
+      document.getElementById('dashLayoutGrid').style.display = 'grid';
+      document.querySelectorAll('.dash-nav-btn[data-tab]').forEach(b => {
+        b.classList.toggle('is-active', b.dataset.tab === 'customtheme');
+      });
+      renderTab();
+      document.getElementById('workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
 
     window.musicAction = async function(action, extra = {}) {
       if (!selectedGuildId) return;

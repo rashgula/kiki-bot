@@ -17,6 +17,7 @@ const MusicEngine = require('./musicEngine.js');
 const AutoLyrics = require('./autoLyrics.js');
 const HumanVerify = require('./humanVerify.js');
 const CloudflareVerify = require('./cloudflareVerify.js');
+const ThemeGallery = require('./themeGallery.js');
 const DdosShield = require('./ddosShield.js');
 
 async function verifyHumanOrTurnstile({ turnstileToken = '', humanToken = '' }, ip, opts = { consume: true, exhaust: true }) {
@@ -620,12 +621,18 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
   if (isGetOrHead && pathname === '/styles/music-player.css') {
     if (serveFileWithType(res, path.join(PUBLIC_DIR, 'music-player.css'), 'text/css; charset=utf-8', 'public, max-age=300, must-revalidate', req)) return true;
   }
+  if (isGetOrHead && pathname === '/styles/custom-theme.css') {
+    if (serveFileWithType(res, path.join(PUBLIC_DIR, 'custom-theme.css'), 'text/css; charset=utf-8', 'public, max-age=300, must-revalidate', req)) return true;
+  }
   if (isGetOrHead && pathname === '/scripts/music-player.js') {
     if (serveFileWithType(res, path.join(PUBLIC_DIR, 'music-player.js'), 'application/javascript; charset=utf-8', 'public, max-age=300, must-revalidate', req)) return true;
   }
+  if (isGetOrHead && pathname === '/scripts/custom-theme.js') {
+    if (serveFileWithType(res, path.join(PUBLIC_DIR, 'custom-theme.js'), 'application/javascript; charset=utf-8', 'public, max-age=300, must-revalidate', req)) return true;
+  }
 
   // ── 2. Cloudflare Security Verification Gate (/verify & /api/verify/*) ──
-  const turnstileCsp = "default-src 'self'; img-src 'self' https://cdn.discordapp.com https://i.ytimg.com https://i.scdn.co https://mosaic.scdn.co https://c.saavncdn.com https://i1.sndcdn.com https://*.scdn.co https://*.ytimg.com data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; frame-src 'self' https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+  const turnstileCsp = "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; frame-src 'self' https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
 
   if (isGetOrHead && (pathname === '/verify' || pathname === '/verify/')) {
     const verifyHeaders = {
@@ -1344,6 +1351,55 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
 
     if (method === 'POST' && pathname === '/api/dashboard/auth/logout') {
       return sendJson(res, 200, { success: true }, { 'Set-Cookie': clearSessionCookie() }), true;
+    }
+
+    // Curated SFW Custom Theme Wallpaper Gallery (10 categories x up to 100 images)
+    if (method === 'GET' && pathname === '/api/dashboard/theme-gallery') {
+      if (!session) {
+        return sendJson(res, 401, { error: 'Please connect Discord first to browse theme wallpapers.' }), true;
+      }
+      if (isRateLimited(`themeGal:${ip}`, 50, 60000)) {
+        return sendJson(res, 429, { error: 'Too many gallery requests. Please wait a moment.' }), true;
+      }
+      const cat = reqUrl.searchParams.get('category') || 'anime';
+      const page = reqUrl.searchParams.get('page') || '1';
+      try {
+        const result = await ThemeGallery.fetchGalleryPage(cat, page);
+        return sendJson(res, 200, {
+          categories: ThemeGallery.getCategories(),
+          ...result
+        }), true;
+      } catch (err) {
+        return sendJson(res, 502, {
+          error: 'Could not reach wallpaper gallery right now. Please try again in a moment.',
+          categories: ThemeGallery.getCategories(),
+          items: []
+        }), true;
+      }
+    }
+
+    // Strict allowlist same-origin image proxy for adaptive canvas color extraction
+    if (method === 'GET' && pathname === '/api/dashboard/theme-image') {
+      if (!session) {
+        return sendJson(res, 401, { error: 'Unauthorized' }), true;
+      }
+      if (isRateLimited(`themeImg:${ip}`, 30, 60000)) {
+        return sendJson(res, 429, { error: 'Rate limited' }), true;
+      }
+      const imgUrl = reqUrl.searchParams.get('url') || '';
+      try {
+        const fetched = await ThemeGallery.fetchAllowedThemeImage(imgUrl);
+        res.writeHead(200, {
+          'Content-Type': fetched.contentType,
+          'Content-Length': String(fetched.buffer.length),
+          'Cache-Control': 'public, max-age=86400',
+          'X-Content-Type-Options': 'nosniff'
+        });
+        res.end(fetched.buffer);
+        return true;
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message || 'Invalid theme image URL' }), true;
+      }
     }
 
     // Match /api/dashboard/guild/:guildId(/settings|/music|/music/lyrics)?

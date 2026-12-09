@@ -246,7 +246,9 @@ function classifyRoute(pathname, method) {
     pathname === '/favicon.ico' ||
     pathname === '/styles/kiki.css' ||
     pathname === '/styles/music-player.css' ||
-    pathname === '/scripts/music-player.js'
+    pathname === '/styles/custom-theme.css' ||
+    pathname === '/scripts/music-player.js' ||
+    pathname === '/scripts/custom-theme.js'
   ) {
     return { tier: 'static', limit: 150 };
   }

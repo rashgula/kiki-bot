@@ -1,0 +1,484 @@
+/* KIKI Custom Theme Studio - Separate Theme Engine & 10 Module Button Animations */
+
+#kikiCustomBgLayer,
+#kikiCustomBgScrim {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  display: none;
+}
+
+html.kiki-theme-active #kikiCustomBgLayer {
+  display: block;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  transform: scale(1.07);
+  filter: blur(var(--ct-blur, 8px));
+  transition: filter 0.25s ease, background-image 0.35s ease;
+}
+
+html.kiki-theme-active #kikiCustomBgScrim {
+  display: block;
+  background: radial-gradient(circle at 20% 15%, var(--ct-tint-1, rgba(241, 102, 78, 0.18)), transparent 50%),
+              radial-gradient(circle at 85% 85%, var(--ct-tint-2, rgba(168, 85, 247, 0.18)), transparent 55%),
+              rgba(8, 6, 12, var(--ct-dim, 0.48));
+  transition: background 0.3s ease;
+}
+
+html.kiki-theme-active .wg-bg,
+html.kiki-theme-active .wg-grain {
+  opacity: 0.08 !important;
+}
+
+html.kiki-theme-active .wg-landing {
+  position: relative;
+  z-index: 1;
+  color: var(--ct-text, #f7f2ed);
+}
+
+html.kiki-theme-active .wg-nav {
+  background: var(--ct-nav-bg, rgba(14, 10, 18, 0.72)) !important;
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid var(--ct-border, rgba(255, 255, 255, 0.14)) !important;
+}
+
+html.kiki-theme-active .wg-nav-link,
+html.kiki-theme-active .wg-brand,
+html.kiki-theme-active .w2-title,
+html.kiki-theme-active .dash-panel h2,
+html.kiki-theme-active .dash-panel h3,
+html.kiki-theme-active .dash-row-toggle b,
+html.kiki-theme-active .guild-pill b {
+  color: var(--ct-text, #f7f2ed) !important;
+}
+
+html.kiki-theme-active .v2-kicker,
+html.kiki-theme-active .w2-em {
+  color: var(--ct-accent, #f1664e) !important;
+}
+
+html.kiki-theme-active .dash-panel,
+html.kiki-theme-active .dash-connect-card,
+html.kiki-theme-active .hv-box {
+  background: var(--ct-panel-bg, rgba(18, 14, 24, 0.8)) !important;
+  border-color: var(--ct-border, rgba(255, 255, 255, 0.14)) !important;
+  color: var(--ct-text, #f7f2ed) !important;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+html.kiki-theme-active .dash-row-toggle,
+html.kiki-theme-active .guild-pill,
+html.kiki-theme-active .dash-banner,
+html.kiki-theme-active .ct-subcard {
+  background: var(--ct-subpanel-bg, rgba(255, 255, 255, 0.06)) !important;
+  border-color: var(--ct-border, rgba(255, 255, 255, 0.14)) !important;
+  color: var(--ct-text, #f7f2ed) !important;
+}
+
+html.kiki-theme-active .dash-row-toggle small,
+html.kiki-theme-active .dash-panel small,
+html.kiki-theme-active .dash-panel p,
+html.kiki-theme-active .dash-field label,
+html.kiki-theme-active .guild-pill small {
+  color: var(--ct-text-muted, rgba(240, 232, 224, 0.76)) !important;
+}
+
+html.kiki-theme-active .dash-input,
+html.kiki-theme-active .dash-select {
+  background: var(--ct-input-bg, rgba(10, 8, 14, 0.65)) !important;
+  color: var(--ct-text, #f7f2ed) !important;
+  border-color: var(--ct-border, rgba(255, 255, 255, 0.16)) !important;
+}
+
+html.kiki-theme-active .dash-nav-btn {
+  color: var(--ct-text-muted, rgba(240, 232, 224, 0.82)) !important;
+}
+
+html.kiki-theme-active .dash-nav-btn:hover,
+html.kiki-theme-active .dash-nav-btn.is-active {
+  background: linear-gradient(135deg, var(--ct-tint-1, rgba(241, 102, 78, 0.28)), var(--ct-tint-2, rgba(168, 85, 247, 0.22))) !important;
+  color: var(--ct-text, #ffffff) !important;
+  border: 1px solid var(--ct-accent, #f1664e) !important;
+}
+
+html.kiki-theme-active .guild-pill.is-active {
+  border-color: var(--ct-accent, #f1664e) !important;
+  box-shadow: 0 0 0 3px var(--ct-tint-1, rgba(241, 102, 78, 0.25)) !important;
+}
+
+html.kiki-theme-active .wg-btn-primary {
+  background: linear-gradient(135deg, var(--ct-accent, #f1664e), var(--ct-accent-2, #a855f7)) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+}
+
+html.kiki-theme-active .wg-btn-ghost {
+  background: var(--ct-subpanel-bg, rgba(255, 255, 255, 0.08)) !important;
+  border-color: var(--ct-border, rgba(255, 255, 255, 0.16)) !important;
+  color: var(--ct-text, #f7f2ed) !important;
+}
+
+/* Custom Theme Studio Layout */
+.ct-studio-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+.ct-top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+html.kiki-theme-active .ct-top-bar {
+  border-bottom-color: var(--ct-border, rgba(255, 255, 255, 0.14));
+}
+
+.ct-section-card {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 1rem 1.1rem;
+  background: var(--p1);
+}
+
+html.kiki-theme-active .ct-section-card {
+  background: var(--ct-subpanel-bg, rgba(255, 255, 255, 0.05));
+  border-color: var(--ct-border, rgba(255, 255, 255, 0.14));
+}
+
+.ct-section-title {
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.ct-section-sub {
+  margin: 0 0 0.9rem;
+  font-size: 0.8rem;
+  color: var(--ink-2);
+}
+
+.ct-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.85rem;
+}
+
+.ct-slider-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.72rem 0.85rem;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.45);
+}
+
+html.kiki-theme-active .ct-slider-box {
+  background: rgba(0, 0, 0, 0.2);
+  border-color: var(--ct-border, rgba(255, 255, 255, 0.12));
+}
+
+.ct-slider-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.ct-range {
+  width: 100%;
+  accent-color: var(--ct-accent, var(--coral));
+  cursor: pointer;
+}
+
+.ct-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.ct-swatch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.35rem 0.65rem;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.ct-swatch-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+}
+
+/* 10 Module Button Animation Grid */
+.ct-anim-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.6rem;
+}
+
+.ct-anim-card {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.68rem 0.75rem;
+  background: #fff;
+  color: var(--ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+html.kiki-theme-active .ct-anim-card {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ct-text, #f7f2ed);
+  border-color: var(--ct-border, rgba(255, 255, 255, 0.14));
+}
+
+.ct-anim-card b {
+  font-size: 0.82rem;
+}
+
+.ct-anim-card small {
+  font-size: 0.7rem;
+  opacity: 0.75;
+}
+
+.ct-anim-card.is-selected {
+  border-color: var(--ct-accent, var(--coral)) !important;
+  box-shadow: 0 0 0 2px var(--ct-tint-1, var(--coral-tint));
+}
+
+/* 10 Category Pills & Gallery Grid */
+.ct-cat-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.9rem;
+}
+
+.ct-cat-pill {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink-2);
+  border-radius: 99px;
+  padding: 0.4rem 0.78rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+html.kiki-theme-active .ct-cat-pill {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ct-text-muted, #ddd);
+  border-color: var(--ct-border, rgba(255, 255, 255, 0.14));
+}
+
+.ct-cat-pill.is-active {
+  background: linear-gradient(135deg, var(--ct-accent, var(--coral)), var(--ct-accent-2, #a855f7)) !important;
+  color: #fff !important;
+  border-color: transparent !important;
+}
+
+.ct-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.65rem;
+}
+
+.ct-thumb-card {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  border: 2px solid transparent;
+  background: #14101c;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.18s ease, border-color 0.18s ease;
+}
+
+.ct-thumb-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--ct-accent, var(--coral));
+}
+
+.ct-thumb-card.is-active {
+  border-color: var(--ct-accent, var(--coral));
+  box-shadow: 0 0 0 3px var(--ct-tint-1, var(--coral-tint));
+}
+
+.ct-thumb-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ct-thumb-dots {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  display: flex;
+  gap: 3px;
+  padding: 3px 5px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(6px);
+}
+
+.ct-thumb-dots span {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+/* ── 10 Interactive Module Button Click Animations ──────────────── */
+.ct-anim-host {
+  position: relative;
+  overflow: hidden;
+}
+
+/* 1. Ripple Wave */
+.ct-fx-ripple-el {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.65), var(--ct-accent, #f1664e));
+  transform: translate(-50%, -50%) scale(0);
+  pointer-events: none;
+  animation: ctRippleAnim 0.58s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes ctRippleAnim {
+  to { transform: translate(-50%, -50%) scale(3.2); opacity: 0; }
+}
+
+/* 2. Neon Pulse */
+.ct-anim-neon_pulse {
+  animation: ctNeonPulse 0.5s ease-out;
+}
+@keyframes ctNeonPulse {
+  0% { box-shadow: 0 0 0 0 var(--ct-accent, #f1664e); }
+  50% { box-shadow: 0 0 20px 6px var(--ct-tint-1, rgba(241, 102, 78, 0.6)); transform: scale(1.03); }
+  100% { box-shadow: 0 0 0 14px transparent; transform: scale(1); }
+}
+
+/* 3. Sparkle Burst Particle */
+.ct-fx-spark {
+  position: fixed;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 9999;
+  animation: ctSparkFly 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+@keyframes ctSparkFly {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--dx, 24px), var(--dy, -24px)) scale(0.1); opacity: 0; }
+}
+
+/* 4. Elastic Bounce */
+.ct-anim-elastic_bounce {
+  animation: ctElasticBounce 0.52s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes ctElasticBounce {
+  0% { transform: scale(1); }
+  30% { transform: scale(0.9, 1.08); }
+  65% { transform: scale(1.06, 0.96); }
+  100% { transform: scale(1); }
+}
+
+/* 5. Cyber Glitch */
+.ct-anim-cyber_glitch {
+  animation: ctCyberGlitch 0.36s steps(4, end);
+}
+@keyframes ctCyberGlitch {
+  0% { transform: translate(0); filter: hue-rotate(0deg); }
+  25% { transform: translate(-3px, 1px); text-shadow: 2px 0 #06b6d4, -2px 0 #ec4899; filter: hue-rotate(45deg); }
+  50% { transform: translate(3px, -1px); text-shadow: -2px 0 #06b6d4, 2px 0 #ec4899; }
+  75% { transform: translate(-2px, 0); }
+  100% { transform: translate(0); text-shadow: none; filter: none; }
+}
+
+/* 6. Magnetic Jelly */
+.ct-anim-jelly_wobble {
+  animation: ctJellyWobble 0.5s ease;
+}
+@keyframes ctJellyWobble {
+  0% { transform: skewX(0deg) scale(1); }
+  25% { transform: skewX(-9deg) scale(1.04, 0.94); }
+  50% { transform: skewX(7deg) scale(0.96, 1.05); }
+  75% { transform: skewX(-4deg) scale(1.02, 0.98); }
+  100% { transform: skewX(0deg) scale(1); }
+}
+
+/* 7. Laser Sweep */
+.ct-fx-sweep-el {
+  position: absolute;
+  top: -20%;
+  left: -40%;
+  width: 45%;
+  height: 150%;
+  background: linear-gradient(110deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  transform: skewX(-20deg);
+  pointer-events: none;
+  animation: ctSweepAnim 0.48s ease-out forwards;
+}
+@keyframes ctSweepAnim {
+  to { left: 130%; opacity: 0; }
+}
+
+/* 8. Double Shockwave */
+.ct-anim-shock_ring {
+  animation: ctShockPress 0.42s ease;
+}
+@keyframes ctShockPress {
+  0% { transform: scale(1); }
+  40% { transform: scale(0.95); box-shadow: 0 0 0 4px var(--ct-accent, #f1664e), 0 0 0 10px var(--ct-tint-2, rgba(168, 85, 247, 0.35)); }
+  100% { transform: scale(1); box-shadow: 0 0 0 12px transparent; }
+}
+
+/* 9. Starlight Pop */
+.ct-anim-star_pop {
+  animation: ctStarPop 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes ctStarPop {
+  0% { transform: scale(0.92); filter: brightness(1.45); }
+  50% { transform: scale(1.06); filter: brightness(1.2) drop-shadow(0 0 12px var(--ct-accent, #f1664e)); }
+  100% { transform: scale(1); filter: none; }
+}
+
+/* 10. 3D Perspective Flip */
+.ct-anim-tilt_3d {
+  animation: ctTilt3d 0.48s ease;
+}
+@keyframes ctTilt3d {
+  0% { transform: perspective(420px) rotateX(0deg) rotateY(0deg); }
+  45% { transform: perspective(420px) rotateX(14deg) rotateY(-8deg) scale(0.97); }
+  100% { transform: perspective(420px) rotateX(0deg) rotateY(0deg); }
+}
