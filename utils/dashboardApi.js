@@ -656,8 +656,10 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     const alreadyVerified = !gateEnabled || CloudflareVerify.verifyGateCookie(cookies[CloudflareVerify.GATE_COOKIE_NAME], ip);
     return sendJson(res, 200, {
       gateEnabled,
+      mode: CloudflareVerify.isTurnstileConfigured() ? 'turnstile' : 'human',
       turnstileConfigured: CloudflareVerify.isTurnstileConfigured(),
       turnstileSiteKey: siteKey || null,
+      siteKey: siteKey || null,
       alreadyVerified
     }), true;
   }

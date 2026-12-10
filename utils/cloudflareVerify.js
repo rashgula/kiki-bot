@@ -28,7 +28,7 @@ async function verifyTurnstileToken(token, ip = '') {
   const { secretKey } = getTurnstileKeys();
   if (!secretKey) return { valid: false, error: 'Cloudflare Turnstile secret is not configured.' };
   const cleanToken = String(token || '').trim();
-  if (!cleanToken || cleanToken.length > 4096) {
+  if (!cleanToken || cleanToken.length > 2048) {
     return { valid: false, error: 'Missing or invalid Cloudflare verification token.' };
   }
 
@@ -50,7 +50,15 @@ async function verifyTurnstileToken(token, ip = '') {
       }
     );
 
-    if (res?.data?.success) {
+    if (res?.data?.success === true) {
+      const allowedHosts = String(process.env.CLOUDFLARE_TURNSTILE_HOSTNAMES || '')
+        .split(',')
+        .map(h => h.trim().toLowerCase())
+        .filter(Boolean);
+      const resHost = String(res.data.hostname || '').toLowerCase();
+      if (allowedHosts.length > 0 && (!resHost || !allowedHosts.includes(resHost))) {
+        return { valid: false, error: 'Cloudflare hostname mismatch.' };
+      }
       return { valid: true, hostname: res.data.hostname || '' };
     }
     const codes = Array.isArray(res?.data?.['error-codes']) ? res.data['error-codes'].join(', ') : '';
