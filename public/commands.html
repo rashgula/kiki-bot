@@ -875,6 +875,67 @@
       .cmd-row-summary { white-space: normal; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
       .tag-chip-cat { display: none; }
     }
+
+    /* ---- kiki-enhance: commands page extras ---- */
+    .cat-nav-btn {
+      position: relative;
+      overflow: hidden;
+    }
+    .cat-nav-btn::before {
+      content: '';
+      position: absolute;
+      left: 0; top: 10%; bottom: 10%;
+      width: 2.5px;
+      border-radius: 2px;
+      background: var(--coral);
+      opacity: 0;
+      transition: opacity .2s;
+    }
+    .cat-nav-btn.is-active::before { opacity: 1; }
+    .cat-nav-btn {
+      transition: all .18s var(--ease), transform .18s var(--ease) !important;
+    }
+    .cat-nav-btn:hover { transform: translateX(2px); }
+    .cat-nav-btn.is-active { transform: translateX(3px); }
+
+    /* cmd rows — tighter hover glow */
+    .cmd-row {
+      transition: background .18s, border-color .18s, transform .18s !important;
+    }
+    .cmd-row:hover {
+      border-color: rgba(241,102,78,.22) !important;
+      box-shadow: 0 0 0 1px rgba(241,102,78,.1), inset 0 0 20px rgba(241,102,78,.03) !important;
+    }
+    .cmd-row.is-open {
+      border-color: rgba(241,102,78,.35) !important;
+    }
+
+    /* search box — coral glow on focus */
+    .search-box input:focus {
+      border-color: var(--coral) !important;
+      box-shadow: 0 0 0 3px rgba(241,102,78,.14) !important;
+    }
+
+    /* syntax highlight pfx */
+    .cmd-syntax .pfx {
+      font-weight: 700;
+      letter-spacing: .02em;
+    }
+
+    /* category icon hover */
+    .cat-nav-btn:hover .cat-nav-icon {
+      border-color: rgba(241,102,78,.35);
+      color: var(--coral);
+    }
+
+    /* cmd-row-body slide-in */
+    @keyframes row-open {
+      from { opacity: 0; transform: translateY(-6px); }
+      to   { opacity: 1; transform: none; }
+    }
+    .cmd-row.is-open .cmd-row-body {
+      animation: row-open .22s cubic-bezier(.22,1,.36,1) forwards;
+    }
   </style>
 </head>
 <body>

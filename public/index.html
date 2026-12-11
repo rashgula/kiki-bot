@@ -7,6 +7,7 @@
   <meta name="description" content="KIKI is an all-in-one Discord bot with 1,143+ commands across 10 categories: Master Anti-Nuke security, AutoMod, Moderation, Voice Master, Deaf AFK Mover, Leveling, Economy, Games and Web Dashboard." />
   <link rel="icon" href="/favicon.png?v=3" type="image/png" />
   <link rel="stylesheet" href="/styles/kiki.css?v=3" />
+  <link rel="stylesheet" href="/kiki-enhance.css?v=1" />
 </head>
 <body>
   <div class="wg-landing wg2" id="pageRoot" data-nav="light">
@@ -1031,5 +1032,27 @@
     }).catch(() => {});
   </script>
   <script src="/scripts/corner-timer.js?v=1"></script>
+  <script>
+    // Scroll reveal — adds .is-visible when element enters viewport
+    (function() {
+      const targets = [
+        '.v2-sec', '.v2-stat', '.v2-card', '.v2-faq-item',
+        '.v2-layers li', '.v2-demo', '.kiki-hero-card',
+        '.v2-status > span', '.v2-cta', '.v2-flow-node',
+        '.wg-trust', '.wg-actions'
+      ].join(',');
+      const obs = new IntersectionObserver((entries) => {
+        entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('reveal','is-visible'); obs.unobserve(e.target); } });
+      }, { threshold: 0.08, rootMargin: '0px 0px -40px 0px' });
+      document.querySelectorAll(targets).forEach(el => {
+        el.classList.add('reveal');
+        obs.observe(el);
+      });
+
+      // Stagger stat cards
+      document.querySelectorAll('.v2-stats').forEach(ul => ul.classList.add('reveal-group'));
+      document.querySelectorAll('.v2-status').forEach(el => el.classList.add('reveal-group'));
+    })();
+  </script>
 </body>
 </html>
