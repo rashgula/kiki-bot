@@ -248,7 +248,8 @@ function classifyRoute(pathname, method) {
     pathname === '/styles/music-player.css' ||
     pathname === '/styles/custom-theme.css' ||
     pathname === '/scripts/music-player.js' ||
-    pathname === '/scripts/custom-theme.js'
+    pathname === '/scripts/custom-theme.js' ||
+    pathname === '/scripts/corner-timer.js'
   ) {
     return { tier: 'static', limit: 150 };
   }
