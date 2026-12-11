@@ -917,17 +917,32 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       }
       const isGlobalOwner = config.OWNER_IDS.includes(session.discordId);
       const guilds = await getAccessibleGuildsForUser(client, session.discordId);
+      const cfg2 = KIKI.loadConfig();
+      const isWhitelisted2 = Array.isArray(cfg2.whitelist) && cfg2.whitelist.includes(session.discordId);
       let allBotGuilds;
+      let memberGuilds = [];
       if (isGlobalOwner) {
-        const cfg = KIKI.loadConfig();
         allBotGuilds = [...(client?.guilds?.cache?.values() || [])].map(g => ({
-          ...buildSanitizedGuildConfig(g, cfg),
+          ...buildSanitizedGuildConfig(g, cfg2),
           accessRole: 'Bot Owner',
           isServerOwner: false,
           isBotAdder: false
         })).sort((a, b) => (b.memberCount || 0) - (a.memberCount || 0));
+      } else {
+        const managedIds = new Set(guilds.map(g => g.id));
+        for (const g of (client?.guilds?.cache?.values() || [])) {
+          if (managedIds.has(g.id)) continue;
+          if (isWhitelisted2 || g.members.cache.has(session.discordId)) {
+            memberGuilds.push({
+              ...buildSanitizedGuildConfig(g, cfg2),
+              accessRole: isWhitelisted2 ? 'Whitelisted' : 'Member',
+              memberView: !isWhitelisted2,
+              isWhitelisted: isWhitelisted2
+            });
+          }
+        }
       }
-      return sendJson(res, 200, { guilds, isGlobalOwner, allBotGuilds }), true;
+      return sendJson(res, 200, { guilds, memberGuilds, isGlobalOwner, isWhitelisted: isWhitelisted2, allBotGuilds }), true;
     }
 
     // ── Human Verification Endpoints (PNG Puzzle Slider & Security Code) ──
@@ -1499,7 +1514,23 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       } else {
         perm = await canMemberAccessDashboardGuild(guild, session.discordId, client);
         if (!perm.allowed) {
-          return sendJson(res, 403, { error: 'Access Denied: Sirf wahi servers access kiye ja sakte hain jisme aap joined hain aur Owner ya bot-adder hain.' }), true;
+          const cfgCheck = KIKI.loadConfig();
+          const isWhitelisted = Array.isArray(cfgCheck.whitelist) && cfgCheck.whitelist.includes(session.discordId);
+          if (isWhitelisted) {
+            perm = { allowed: true, owner: false, isServerOwner: false, isBotAdder: false, isWhitelisted: true };
+          } else {
+            const isMember = guild.members.cache.has(session.discordId);
+            if (!isMember) return sendJson(res, 403, { error: 'Access Denied: You are not a member of this server.' }), true;
+            if (method === 'GET' && !subAction) {
+              const cfgMv = KIKI.loadConfig();
+              return sendJson(res, 200, {
+                memberView: true,
+                guild: buildSanitizedGuildConfig(guild, cfgMv),
+                perm: { allowed: false, memberView: true }
+              }), true;
+            }
+            return sendJson(res, 403, { error: 'Read-only access. You cannot modify server settings.' }), true;
+          }
         }
       }
 
@@ -1755,6 +1786,96 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
           message: `Saved configuration for ${guild.name}!`,
           ...buildEditableGuildDetails(guild, cfg, perm.owner)
         }), true;
+      }
+    }
+
+    // /api/dashboard/guild/:guildId/(members|bans|ban|unban)
+    const memberActMatch = pathname.match(/^\/api\/dashboard\/guild\/(\d{17,20})\/(members|bans|ban|unban)$/);
+    if (memberActMatch) {
+      if (!session) return sendJson(res, 401, { error: 'Not authenticated.' }), true;
+      const guildId2 = memberActMatch[1];
+      const act = memberActMatch[2];
+      const guild2 = client?.guilds?.cache?.get(guildId2);
+      if (!guild2) return sendJson(res, 404, { error: 'Server not found.' }), true;
+
+      const isGO = config.OWNER_IDS.includes(session.discordId);
+      const cfgA = KIKI.loadConfig();
+      const isWL = Array.isArray(cfgA.whitelist) && cfgA.whitelist.includes(session.discordId);
+      const permA = isGO ? { allowed: true, owner: true } : await canMemberAccessDashboardGuild(guild2, session.discordId, client);
+      const hasAccess = isGO || permA.allowed || isWL || guild2.members.cache.has(session.discordId);
+      if (!hasAccess) return sendJson(res, 403, { error: 'No access.' }), true;
+
+      if (act === 'members' && method === 'GET') {
+        const levels = KIKI.loadLevels?.() || (() => {
+          try { return JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'data', 'levels.json'), 'utf8')); } catch { return {}; }
+        })();
+        const gLevels = levels[guildId2] || {};
+        try { await guild2.members.fetch({ limit: 1000 }); } catch {}
+        const members = guild2.members.cache
+          .filter(m => !m.user.bot)
+          .map(m => {
+            const lv = gLevels[m.id] || {};
+            return {
+              id: m.id,
+              username: m.user.username,
+              displayName: m.displayName || m.user.username,
+              avatarUrl: m.user.displayAvatarURL({ size: 64, format: 'png' }),
+              joinedAt: m.joinedAt?.toISOString() || null,
+              roles: m.roles.cache.filter(r => r.id !== guild2.id).map(r => ({ id: r.id, name: r.name, color: r.hexColor })).slice(0, 5),
+              level: lv.level || 0,
+              xp: lv.xp || 0,
+              chatLevel: lv.chatLevel || 0,
+              chatXp: lv.chatXp || 0,
+              voiceTime: lv.voiceTime || 0,
+              messages: lv.messages || 0
+            };
+          })
+          .sort((a, b) => (b.xp + b.chatXp) - (a.xp + a.chatXp));
+        return sendJson(res, 200, { members, total: members.length }), true;
+      }
+
+      if (act === 'bans' && method === 'GET') {
+        if (!isGO && !permA.allowed && !isWL) return sendJson(res, 403, { error: 'Owner/whitelisted only.' }), true;
+        try {
+          const bans = await guild2.bans.fetch();
+          const banList = bans.map(b => ({
+            userId: b.user.id,
+            username: b.user.username,
+            discriminator: b.user.discriminator || '0',
+            avatarUrl: b.user.displayAvatarURL({ size: 64, format: 'png' }),
+            reason: b.reason || null
+          }));
+          return sendJson(res, 200, { bans: banList, total: banList.length }), true;
+        } catch (e) {
+          return sendJson(res, 500, { error: 'Could not fetch bans: ' + e.message }), true;
+        }
+      }
+
+      if (act === 'ban' && method === 'POST') {
+        if (!isGO && !permA.owner && !isWL) return sendJson(res, 403, { error: 'Owner only.' }), true;
+        const body2 = await readJsonBody(req);
+        const targetId = String(body2.userId || '').trim();
+        const reason = String(body2.reason || 'Banned via KIKI Dashboard').slice(0, 512);
+        if (!/^\d{17,20}$/.test(targetId)) return sendJson(res, 400, { error: 'Invalid user ID.' }), true;
+        try {
+          await guild2.members.ban(targetId, { reason: `[Dashboard] ${reason}` });
+          return sendJson(res, 200, { success: true, message: `User ${targetId} banned.` }), true;
+        } catch (e) {
+          return sendJson(res, 400, { error: 'Ban failed: ' + e.message }), true;
+        }
+      }
+
+      if (act === 'unban' && method === 'POST') {
+        if (!isGO && !permA.owner && !isWL) return sendJson(res, 403, { error: 'Owner only.' }), true;
+        const body3 = await readJsonBody(req);
+        const targetId2 = String(body3.userId || '').trim();
+        if (!/^\d{17,20}$/.test(targetId2)) return sendJson(res, 400, { error: 'Invalid user ID.' }), true;
+        try {
+          await guild2.members.unban(targetId2, 'Unbanned via KIKI Dashboard');
+          return sendJson(res, 200, { success: true, message: `User ${targetId2} unbanned.` }), true;
+        } catch (e) {
+          return sendJson(res, 400, { error: 'Unban failed: ' + e.message }), true;
+        }
       }
     }
 

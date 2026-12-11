@@ -159,6 +159,77 @@
       font-size: .9rem; font-weight: 600; box-shadow: var(--sh-2); display: none;
     }
     @media (max-width: 720px) { .dash-grid-2 { grid-template-columns: 1fr; } }
+
+    /* === WALLPAPER OVERLAY === */
+    body.has-wallpaper .dash-layout,
+    body.has-wallpaper .connect-gate {
+      backdrop-filter: blur(12px) saturate(1.4);
+      -webkit-backdrop-filter: blur(12px) saturate(1.4);
+      background: rgba(255,255,255,0.78) !important;
+    }
+    body.has-wallpaper .dash-panel {
+      background: rgba(255,255,255,0.72) !important;
+      backdrop-filter: blur(10px);
+    }
+    body.has-wallpaper .dash-banner {
+      background: rgba(238,246,234,0.88) !important;
+    }
+
+    /* === AESTHETIC IMPROVEMENTS === */
+    .dash-panel {
+      border-right: 1px solid var(--line);
+      transition: background .4s ease;
+    }
+    .dash-nav-btn {
+      border-radius: 12px !important;
+      transition: all .18s var(--ease);
+      font-size: .86rem !important;
+    }
+    .dash-nav-btn:hover:not(.is-active) {
+      transform: translateX(3px);
+      background: var(--blush);
+    }
+    .dash-nav-btn.is-active {
+      background: linear-gradient(135deg, var(--coral), #e55a7a) !important;
+      color: #fff !important;
+      font-weight: 700;
+      box-shadow: 0 2px 10px rgba(230,80,100,0.3);
+    }
+    .guild-pill {
+      transition: all .2s var(--ease), transform .15s;
+    }
+    .guild-pill:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.1);
+    }
+    .wg-btn {
+      border-radius: 12px !important;
+    }
+    .wg-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 3px 10px rgba(0,0,0,0.12);
+    }
+    .dash-row-toggle {
+      transition: background .18s, box-shadow .18s;
+    }
+    .dash-row-toggle:hover {
+      box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+    }
+    #guildListBar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .5rem;
+      padding: .4rem 0;
+    }
+    .role-tag {
+      border-radius: 99px;
+      font-size: .62rem;
+    }
+    .dash-toast {
+      border-radius: 16px;
+      font-size: .88rem;
+      padding: .75rem 1.1rem;
+    }
   </style>
 </head>
 <body>
@@ -383,15 +454,18 @@
         <div class="dash-layout" id="dashLayoutGrid">
           <aside class="dash-panel" style="display:flex;flex-direction:column;gap:.35rem;">
             <button class="dash-nav-btn is-active" data-tab="overview">📊 Server Overview</button>
-            <button class="dash-nav-btn" data-tab="music">🎵 Music Player</button>
-            <button class="dash-nav-btn" data-tab="antinuke">🛡️ Anti-Nuke Fortress</button>
-            <button class="dash-nav-btn" data-tab="voicemaster">🔊 Voice Master</button>
-            <button class="dash-nav-btn" data-tab="deafafk">💤 Deaf AFK Mover</button>
-            <button class="dash-nav-btn" data-tab="leveling">👑 Leveling &amp; XP</button>
-            <button class="dash-nav-btn" data-tab="welcome">👋 Welcome &amp; AutoRole</button>
-            <button class="dash-nav-btn" data-tab="logging">📜 Audit Logging</button>
+            <button class="dash-nav-btn admin-only" data-tab="music">🎵 Music Player</button>
+            <button class="dash-nav-btn admin-only" data-tab="antinuke">🛡️ Anti-Nuke Fortress</button>
+            <button class="dash-nav-btn admin-only" data-tab="voicemaster">🔊 Voice Master</button>
+            <button class="dash-nav-btn admin-only" data-tab="deafafk">💤 Deaf AFK Mover</button>
+            <button class="dash-nav-btn admin-only" data-tab="leveling">👑 Leveling &amp; XP</button>
+            <button class="dash-nav-btn admin-only" data-tab="welcome">👋 Welcome &amp; AutoRole</button>
+            <button class="dash-nav-btn admin-only" data-tab="logging">📜 Audit Logging</button>
+            <button class="dash-nav-btn admin-only" data-tab="members">👥 Members</button>
+            <button class="dash-nav-btn admin-only" data-tab="banned">🔨 Banned Members</button>
             <hr style="border:none;border-top:1px solid var(--line);margin:.5rem 0;" />
-            <button class="dash-nav-btn" data-tab="customtheme">🎨 Custom Theme</button>
+            <button class="dash-nav-btn" data-tab="games">🎮 Mini Games</button>
+            <button class="dash-nav-btn admin-only" data-tab="customtheme">🎨 Custom Theme</button>
             <hr style="border:none;border-top:1px solid var(--line);margin:.5rem 0;" />
             <a class="dash-nav-btn" href="/commands">⚡ Command Library</a>
             <a class="dash-nav-btn" href="/dev">🛠️ Developer Studio</a>
@@ -427,6 +501,12 @@
     let loginMode = 'userid';
     let isGlobalOwner = false;
     let allBotGuilds = [];
+    let memberView = false;
+    let memberGuilds = [];
+    let isWhitelisted = false;
+    let wallpaperTimer = null;
+    let wallpaperIndex = 0;
+    let wallpapers = [];
 
     // Human verification state
     let hvMode = 'slider';
@@ -757,13 +837,14 @@
       const gRes = await fetch('/api/dashboard/guilds').then(r => r.json());
       guilds = gRes.guilds || [];
       allBotGuilds = gRes.allBotGuilds || [];
+      memberGuilds = gRes.memberGuilds || [];
       isGlobalOwner = !!me.isGlobalOwner;
+      isWhitelisted = !!gRes.isWhitelisted;
 
       document.getElementById('authBannerTitle').textContent = `Connected as ${me.user.discordTag}`;
       if (isGlobalOwner) {
         document.getElementById('authBannerDesc').textContent = `🔮 Bot Owner Mode — KIKI is active in ${allBotGuilds.length} server${allBotGuilds.length === 1 ? '' : 's'}.`;
         document.getElementById('ownerNavWrap').style.display = 'block';
-        // Re-attach click listener for newly visible owner panel button
         const ownerBtn = document.querySelector('.dash-nav-btn[data-tab="ownerPanel"]');
         if (ownerBtn && !ownerBtn._listenerAttached) {
           ownerBtn._listenerAttached = true;
@@ -773,12 +854,19 @@
             renderTab();
           });
         }
+      } else if (isWhitelisted) {
+        document.getElementById('authBannerDesc').textContent = `✅ Whitelisted — managing ${guilds.length + memberGuilds.length} server${guilds.length + memberGuilds.length === 1 ? '' : 's'}.`;
       } else {
+        const total = guilds.length + memberGuilds.length;
         document.getElementById('authBannerDesc').textContent =
-          `Showing ${guilds.length} server${guilds.length === 1 ? '' : 's'} where you are joined and are Owner or Bot Adder.`;
+          guilds.length > 0
+            ? `Managing ${guilds.length} server${guilds.length === 1 ? '' : 's'}${memberGuilds.length > 0 ? ` · viewing ${memberGuilds.length} more` : ''}.`
+            : `Viewing ${memberGuilds.length} server${memberGuilds.length === 1 ? '' : 's'} as Member.`;
       }
 
-      if (guilds.length === 0) {
+      // Merge member guilds for picker when no managed ones
+      const allAccessible = [...guilds, ...memberGuilds];
+      if (allAccessible.length === 0) {
         document.getElementById('noGuildsCard').style.display = 'block';
         document.getElementById('dashLayoutGrid').style.display = 'none';
         document.getElementById('activeGuildName').textContent = 'your servers';
@@ -788,32 +876,37 @@
       document.getElementById('noGuildsCard').style.display = 'none';
       document.getElementById('dashLayoutGrid').style.display = 'grid';
 
-      if (!selectedGuildId || !guilds.some(g => g.id === selectedGuildId)) {
-        selectedGuildId = guilds[0].id;
+      if (!selectedGuildId || !allAccessible.some(g => g.id === selectedGuildId)) {
+        selectedGuildId = allAccessible[0].id;
       }
+      updateSidebarVisibility();
       renderGuildPicker();
       await loadGuildDetails(selectedGuildId);
+      initWallpaperSlideshow();
     }
 
     function renderGuildPicker() {
       const bar = document.getElementById('guildListBar');
-      bar.innerHTML = guilds.map(g => {
+      const makeGuildPill = (g) => {
         const gid = /^\d{17,20}$/.test(String(g.id || '')) ? String(g.id) : '';
         const gName = escHtml(g.name || 'Server');
         const gIcon = escHtml(safeUrl(g.iconUrl));
         const gRole = escHtml(g.accessRole || 'Owner');
-        const gMembers = escHtml(Number(g.memberCount || 0));
-        return `
-        <button class="guild-pill ${gid === selectedGuildId ? 'is-active' : ''}" onclick="selectGuild('${escHtml(gid)}')">
+        const gMembers = Number(g.memberCount || 0);
+        return `<button class="guild-pill ${gid === selectedGuildId ? 'is-active' : ''}" onclick="selectGuild('${escHtml(gid)}')">
           <img src="${gIcon}" alt="${gName}" />
           <div style="text-align:left;">
-            <b style="font-size:.86rem;display:flex;align-items:center;gap:.35rem;">
-              ${gName} <span class="role-tag">${gRole}</span>
-            </b>
-            <small style="font-size:.72rem;color:var(--ink-3);">${gMembers} members</small>
+            <b style="font-size:.86rem;display:flex;align-items:center;gap:.35rem;">${gName} <span class="role-tag">${gRole}</span></b>
+            <small style="font-size:.72rem;color:var(--ink-3);">${gMembers.toLocaleString()} members</small>
           </div>
         </button>`;
-      }).join('');
+      };
+      let html = guilds.map(makeGuildPill).join('');
+      if (memberGuilds.length > 0) {
+        if (guilds.length > 0) html += `<div style="font-size:.7rem;text-transform:uppercase;letter-spacing:.1em;color:var(--ink-3);padding:.3rem .3rem 0;font-weight:700;">View Only</div>`;
+        html += memberGuilds.map(makeGuildPill).join('');
+      }
+      bar.innerHTML = html;
     }
 
     window.selectGuild = async function(gid) {
@@ -833,8 +926,21 @@
     async function loadGuildDetails(gid) {
       const res = await fetch(`/api/dashboard/guild/${gid}`);
       guildDetails = await res.json();
+      memberView = !!guildDetails.memberView;
       document.getElementById('activeGuildName').textContent = guildDetails.guild?.name || 'your server';
+      updateSidebarVisibility();
       renderTab();
+    }
+
+    function updateSidebarVisibility() {
+      const isAdmin = isGlobalOwner || isWhitelisted || (!memberView && guilds.some(g => g.id === selectedGuildId));
+      document.querySelectorAll('.admin-only').forEach(el => {
+        el.style.display = isAdmin ? '' : 'none';
+      });
+      if (memberView && !isAdmin) {
+        activeTab = activeTab === 'games' || activeTab === 'overview' ? activeTab : 'overview';
+        document.querySelectorAll('.dash-nav-btn[data-tab]').forEach(b => b.classList.toggle('is-active', b.dataset.tab === activeTab));
+      }
     }
 
     function optList(items, selectedVal, emptyLabel = '— Not Set —') {
@@ -851,6 +957,48 @@
       const el = document.getElementById('tabContent');
       if (musicPlayerCtrl && activeTab !== 'music') {
         musicPlayerCtrl.unmount();
+      }
+
+      if (activeTab === 'games') {
+        el.innerHTML = `<h2 style="margin:0 0 1rem;font-size:1.25rem;">🎮 Mini Games</h2>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:.7rem;margin-bottom:1.2rem;" id="gameMenu">
+          ${[['rps','✊ Rock Paper Scissors'],['numguess','🔢 Number Guess'],['ttt','🎯 Tic Tac Toe'],['memory','🧠 Memory Match'],['wordscramble','📝 Word Scramble'],['trivia','❓ Trivia'],['reaction','⚡ Reaction Speed'],['minesweeper','💣 Minesweeper'],['snake','🐍 Snake'],['wordle','💬 Wordle'],['colormatch','🎨 Color Match'],['catch','🎪 Catch It']].map(([id,label]) =>
+            `<button class="wg-btn" style="padding:.7rem;font-size:.88rem;border-radius:12px;text-align:center;" onclick="startGame('${id}')">${label}</button>`
+          ).join('')}
+        </div>
+        <div id="gameArea" style="border:1px solid var(--line);border-radius:14px;padding:1rem;min-height:200px;display:none;"></div>`;
+        return;
+      }
+
+      if (activeTab === 'members') {
+        el.innerHTML = `<div style="margin-bottom:1rem;display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;">
+          <h2 style="margin:0;font-size:1.25rem;">👥 Members</h2>
+          <input id="memberSearch" placeholder="Search name..." style="margin-left:auto;padding:.4rem .75rem;border:1px solid var(--line);border-radius:10px;font-size:.83rem;width:180px;" oninput="filterMembers(this.value)" />
+        </div>
+        <div id="memberGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.7rem;">
+          <div style="color:var(--ink-3);font-size:.88rem;">Loading members…</div>
+        </div>`;
+        fetch(`/api/dashboard/guild/${selectedGuildId}/members`).then(r => r.json()).then(d => {
+          window._membersData = d.members || [];
+          renderMemberGrid(window._membersData);
+        }).catch(() => { document.getElementById('memberGrid').innerHTML = '<div style="color:var(--ink-3);">Failed to load members.</div>'; });
+        return;
+      }
+
+      if (activeTab === 'banned') {
+        el.innerHTML = `<div style="margin-bottom:1rem;display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;">
+          <h2 style="margin:0;font-size:1.25rem;">🔨 Banned Members</h2>
+          <div style="margin-left:auto;display:flex;gap:.5rem;flex-wrap:wrap;">
+            <input id="banUserIdInput" placeholder="User ID to ban..." style="padding:.4rem .75rem;border:1px solid var(--line);border-radius:10px;font-size:.83rem;width:160px;" />
+            <input id="banReasonInput" placeholder="Reason..." style="padding:.4rem .75rem;border:1px solid var(--line);border-radius:10px;font-size:.83rem;width:150px;" />
+            <button class="wg-btn wg-btn-sm" style="background:#c0392b;color:#fff;border-color:#c0392b;" onclick="banUser()">Ban</button>
+          </div>
+        </div>
+        <div id="banList" style="display:flex;flex-direction:column;gap:.5rem;">
+          <div style="color:var(--ink-3);font-size:.88rem;">Loading bans…</div>
+        </div>`;
+        loadBanList();
+        return;
       }
 
       if (activeTab === 'ownerPanel') {
@@ -893,10 +1041,35 @@
       }
 
       if (activeTab === 'customtheme') {
+        const wpEnabled = _wpEnabled;
+        const wpIntervalMin = Math.round(_wpInterval / 60000);
+        el.innerHTML = `<div style="margin-bottom:1.2rem;padding:1rem;border:1px solid var(--line);border-radius:14px;">
+          <h3 style="margin:0 0 .7rem;">🖼️ Wallpaper Slideshow</h3>
+          <label class="dash-row-toggle" style="margin-bottom:.7rem;"><div><b>Auto-Slideshow</b><small>${ALL_WALLPAPERS.length} anime &amp; car wallpapers — changes automatically</small></div><input class="dash-switch" type="checkbox" id="wpToggle" ${wpEnabled ? 'checked' : ''} onchange="wpToggleChange(this.checked)" /></label>
+          <div style="display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin-bottom:.6rem;">
+            <label style="font-size:.82rem;color:var(--ink-2);">Change every</label>
+            <select id="wpIntervalSel" style="padding:.3rem .6rem;border:1px solid var(--line);border-radius:8px;font-size:.82rem;" onchange="wpSetInterval(this.value)">
+              <option value="120000" ${wpIntervalMin===2?'selected':''}>2 min</option>
+              <option value="150000" ${wpIntervalMin===2?'':'selected'}>2.5 min</option>
+              <option value="180000" ${wpIntervalMin===3?'selected':''}>3 min</option>
+              <option value="300000" ${wpIntervalMin===5?'selected':''}>5 min</option>
+            </select>
+            <button class="wg-btn wg-btn-sm" onclick="wpNext()">⏭ Next</button>
+            <button class="wg-btn wg-btn-sm" onclick="wpPrev()">⏮ Prev</button>
+            <button class="wg-btn wg-btn-sm" style="border-color:#c0392b;color:#c0392b;" onclick="clearWallpaper();document.getElementById('wpToggle').checked=false;">✕ Clear</button>
+          </div>
+          <div id="wpPreview" style="height:80px;width:100%;border-radius:10px;border:1px solid var(--line);background:#f0f0f0;overflow:hidden;"></div>
+        </div>`;
+        if (_wpEnabled) {
+          const pv = document.getElementById('wpPreview');
+          if (pv) { pv.style.backgroundImage=`url('${ALL_WALLPAPERS[_wpIdx % ALL_WALLPAPERS.length]}')`;pv.style.backgroundSize='cover';pv.style.backgroundPosition='center'; }
+        }
+        const themeEl = document.createElement('div');
+        el.appendChild(themeEl);
         if (window.KikiCustomTheme) {
-          window.KikiCustomTheme.mountStudio(el, { onToast: showToast });
+          window.KikiCustomTheme.mountStudio(themeEl, { onToast: showToast });
         } else {
-          el.innerHTML = '<p>Custom Theme module failed to load. Refresh page.</p>';
+          themeEl.innerHTML = '<p>Custom Theme module failed to load. Refresh page.</p>';
         }
         return;
       }
@@ -1100,6 +1273,273 @@
       showToast('✅ ' + (data.message || 'Settings saved!'));
       renderTab();
     };
+
+    window.renderMemberGrid = function(members) {
+      const grid = document.getElementById('memberGrid');
+      if (!grid) return;
+      if (!members || members.length === 0) { grid.innerHTML = '<div style="color:var(--ink-3);">No members found.</div>'; return; }
+      grid.innerHTML = members.map(m => {
+        const vc = m.voiceTime >= 3600 ? (m.voiceTime/3600).toFixed(1)+'h' : m.voiceTime >= 60 ? Math.floor(m.voiceTime/60)+'m' : m.voiceTime+'s';
+        return `<div style="border:1px solid var(--line);border-radius:14px;padding:.75rem;display:flex;gap:.65rem;align-items:flex-start;background:#fff;cursor:pointer;transition:box-shadow .18s;" onmouseover="this.style.boxShadow='0 2px 12px #0001'" onmouseout="this.style.boxShadow='none'">
+          <img src="${escHtml(safeUrl(m.avatarUrl))}" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid var(--line);flex:none;" />
+          <div style="flex:1;min-width:0;">
+            <b style="font-size:.87rem;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escHtml(m.displayName)}</b>
+            <small style="color:var(--ink-3);font-size:.7rem;">@${escHtml(m.username)}</small>
+            <div style="display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.4rem;">
+              <span style="font-size:.7rem;padding:.1rem .4rem;border-radius:6px;background:#f0eaf8;color:#7d3cbf;">👑 Lv ${m.level}</span>
+              <span style="font-size:.7rem;padding:.1rem .4rem;border-radius:6px;background:#eaf0f8;color:#2d6fbf;">💬 Lv ${m.chatLevel}</span>
+              <span style="font-size:.7rem;padding:.1rem .4rem;border-radius:6px;background:#eaf8ea;color:#2d8f4f;">🎙 ${vc}</span>
+              <span style="font-size:.7rem;padding:.1rem .4rem;border-radius:6px;background:#f8f4ea;color:#8f6f2d;">✉️ ${m.messages}</span>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+    };
+
+    window.filterMembers = function(q) {
+      if (!window._membersData) return;
+      const filtered = q ? window._membersData.filter(m => (m.displayName+m.username).toLowerCase().includes(q.toLowerCase())) : window._membersData;
+      renderMemberGrid(filtered);
+    };
+
+    async function loadBanList() {
+      const banList = document.getElementById('banList');
+      if (!banList) return;
+      try {
+        const d = await fetch(`/api/dashboard/guild/${selectedGuildId}/bans`).then(r => r.json());
+        const bans = d.bans || [];
+        if (bans.length === 0) { banList.innerHTML = '<div style="color:var(--ink-3);font-size:.88rem;">No banned members.</div>'; return; }
+        banList.innerHTML = bans.map(b => `<div style="border:1px solid #e8d0d0;border-radius:12px;padding:.65rem .9rem;display:flex;align-items:center;gap:.65rem;background:#fff8f8;">
+          <img src="${escHtml(safeUrl(b.avatarUrl))}" style="width:36px;height:36px;border-radius:50%;object-fit:cover;border:2px solid #e8d0d0;flex:none;" />
+          <div style="flex:1;min-width:0;">
+            <b style="font-size:.87rem;">${escHtml(b.username)}</b>
+            <small style="display:block;color:var(--ink-3);font-size:.7rem;">${escHtml(b.userId)} ${b.reason ? '· ' + escHtml(b.reason.slice(0,60)) : ''}</small>
+          </div>
+          <button class="wg-btn wg-btn-sm" style="background:#27ae60;color:#fff;border-color:#27ae60;white-space:nowrap;" onclick="unbanUser('${escHtml(b.userId)}','${escHtml(b.username)}')">Unban</button>
+        </div>`).join('');
+      } catch { banList.innerHTML = '<div style="color:var(--ink-3);">Failed to load bans.</div>'; }
+    }
+
+    window.banUser = async function() {
+      const uid = document.getElementById('banUserIdInput')?.value?.trim();
+      const reason = document.getElementById('banReasonInput')?.value?.trim() || 'Banned via dashboard';
+      if (!uid) { showToast('❌ Enter a user ID'); return; }
+      const r = await fetch(`/api/dashboard/guild/${selectedGuildId}/ban`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({userId:uid, reason}) });
+      const d = await r.json();
+      showToast(r.ok ? '🔨 ' + d.message : '❌ ' + d.error);
+      if (r.ok) loadBanList();
+    };
+
+    window.unbanUser = async function(uid, name) {
+      if (!confirm(`Unban ${name}?`)) return;
+      const r = await fetch(`/api/dashboard/guild/${selectedGuildId}/unban`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({userId:uid}) });
+      const d = await r.json();
+      showToast(r.ok ? '✅ ' + d.message : '❌ ' + d.error);
+      if (r.ok) loadBanList();
+    };
+
+    window.startGame = function(id) {
+      const area = document.getElementById('gameArea');
+      if (!area) return;
+      area.style.display = 'block';
+      const G = {
+        rps: () => {
+          area.innerHTML = `<h3 style="margin:0 0 .8rem;">✊ Rock Paper Scissors</h3>
+          <div id="rpsMsg" style="font-size:1rem;margin-bottom:.8rem;min-height:1.4em;"></div>
+          <div style="display:flex;gap:.7rem;flex-wrap:wrap;">
+            ${['✊ Rock','✋ Paper','✌️ Scissors'].map((c,i)=>`<button class="wg-btn" style="font-size:1.5rem;padding:.6rem 1rem;" onclick="rpsPlay(${i})">${c}</button>`).join('')}
+          </div>
+          <div id="rpsScore" style="margin-top:.8rem;font-size:.82rem;color:var(--ink-3);">W:0 L:0 D:0</div>`;
+          window._rps={w:0,l:0,d:0};
+          window.rpsPlay=function(p){const c=Math.floor(Math.random()*3);const n=['Rock','Paper','Scissors'];const r=(p-c+3)%3;const msg=r===0?'Draw!':r===1?'You Win!':'You Lose!';if(r===0)window._rps.d++;else if(r===1)window._rps.w++;else window._rps.l++;document.getElementById('rpsMsg').innerHTML=`You: ${n[p]} vs Bot: ${n[c]} → <b>${msg}</b>`;document.getElementById('rpsScore').textContent=`W:${window._rps.w} L:${window._rps.l} D:${window._rps.d}`;};
+        },
+        numguess: () => {
+          const secret=Math.floor(Math.random()*100)+1;let tries=7;
+          area.innerHTML=`<h3 style="margin:0 0 .8rem;">🔢 Guess 1-100</h3><div id="ngMsg" style="margin-bottom:.6rem;">You have ${tries} tries.</div><div style="display:flex;gap:.5rem;"><input id="ngIn" type="number" min="1" max="100" placeholder="Your guess" style="padding:.4rem .7rem;border:1px solid var(--line);border-radius:8px;width:120px;" onkeydown="if(event.key==='Enter')ngGuess()"/><button class="wg-btn wg-btn-sm" onclick="ngGuess()">Guess</button></div>`;
+          window.ngGuess=function(){const v=parseInt(document.getElementById('ngIn').value);const m=document.getElementById('ngMsg');if(!v||v<1||v>100){m.textContent='Enter 1-100';return;}tries--;if(v===secret){m.innerHTML=`🎉 Correct! It was ${secret}. <button class="wg-btn wg-btn-sm" onclick="startGame('numguess')">Play again</button>`;}else if(tries===0){m.innerHTML=`💀 Out of tries! It was ${secret}. <button class="wg-btn wg-btn-sm" onclick="startGame('numguess')">Try again</button>`;}else{m.textContent=`${v<secret?'Too low ⬆️':'Too high ⬇️'} — ${tries} tries left.`;}document.getElementById('ngIn').value='';};
+        },
+        ttt: () => {
+          let board=Array(9).fill(''),turn='X',done=false;
+          const wins=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+          const render=()=>{document.getElementById('tttBoard').innerHTML=board.map((c,i)=>`<button style="width:60px;height:60px;font-size:1.6rem;border:2px solid var(--line);border-radius:8px;background:${c?'var(--bg-2)':'#fff'};cursor:${c||done?'default':'pointer'};" onclick="tttClick(${i})">${c||''}</button>`).join('');};
+          area.innerHTML=`<h3 style="margin:0 0 .8rem;">🎯 Tic Tac Toe (vs Bot)</h3><div id="tttMsg" style="margin-bottom:.6rem;">Your turn — X</div><div id="tttBoard" style="display:grid;grid-template-columns:repeat(3,60px);gap:.35rem;"></div>`;
+          render();
+          const check=(p)=>wins.some(w=>w.every(i=>board[i]===p));
+          const bot=()=>{const empty=board.map((c,i)=>c?null:i).filter(i=>i!==null);if(!empty.length)return;const i=empty[Math.floor(Math.random()*empty.length)];board[i]='O';};
+          window.tttClick=function(i){if(board[i]||done)return;board[i]='X';if(check('X')){done=true;document.getElementById('tttMsg').innerHTML='🎉 You Win! <button class="wg-btn wg-btn-sm" onclick="startGame(\'ttt\')">Again</button>';render();return;}if(board.filter(c=>!c).length===0){done=true;document.getElementById('tttMsg').innerHTML='Draw! <button class="wg-btn wg-btn-sm" onclick="startGame(\'ttt\')">Again</button>';render();return;}bot();if(check('O')){done=true;document.getElementById('tttMsg').innerHTML='🤖 Bot Wins! <button class="wg-btn wg-btn-sm" onclick="startGame(\'ttt\')">Again</button>';}render();};
+        },
+        memory: () => {
+          const emojis='🐱🐶🦊🐸🐻🦁🐯🐼'.split('');
+          let cards=[...emojis,...emojis].sort(()=>Math.random()-.5).map((e,i)=>({e,i,flipped:false,matched:false}));
+          let first=null,lock=false,pairs=0;
+          const render=()=>{document.getElementById('memGrid').innerHTML=cards.map(c=>`<button style="width:52px;height:52px;font-size:1.5rem;border:2px solid var(--line);border-radius:10px;background:${c.matched?'#e8f8e8':c.flipped?'#fff':'var(--bg-2)'};cursor:pointer;" onclick="memClick(${c.i})">${c.flipped||c.matched?c.e:''}</button>`).join('');};
+          area.innerHTML=`<h3 style="margin:0 0 .8rem;">🧠 Memory Match</h3><div id="memMsg" style="margin-bottom:.6rem;">Find all pairs!</div><div id="memGrid" style="display:grid;grid-template-columns:repeat(4,52px);gap:.35rem;"></div>`;
+          render();
+          window.memClick=function(i){if(lock||cards[i].flipped||cards[i].matched)return;cards[i].flipped=true;render();if(!first){first=i;}else{if(cards[first].e===cards[i].e){cards[first].matched=cards[i].matched=true;first=null;pairs++;if(pairs===8){document.getElementById('memMsg').innerHTML=`🎉 All pairs found! <button class="wg-btn wg-btn-sm" onclick="startGame('memory')">Again</button>`;render();}return;}lock=true;setTimeout(()=>{cards[first].flipped=cards[i].flipped=false;first=null;lock=false;render();},700);}};
+        },
+        wordscramble: () => {
+          const words=['DISCORD','KIKI','GAMING','ANIME','SERVER','MEMBER','CHANNEL','EMOJI','VOICE','LEVEL'];
+          let word,scrambled,attempts=0;
+          const next=()=>{word=words[Math.floor(Math.random()*words.length)];scrambled=[...word].sort(()=>Math.random()-.5).join('');attempts=0;document.getElementById('wsWord').textContent=scrambled;document.getElementById('wsMsg').textContent='';document.getElementById('wsIn').value='';};
+          area.innerHTML=`<h3 style="margin:0 0 .8rem;">📝 Word Scramble</h3><div style="font-size:2rem;font-weight:800;letter-spacing:.3em;margin:.5rem 0;" id="wsWord"></div><div id="wsMsg" style="margin-bottom:.5rem;min-height:1.2em;"></div><div style="display:flex;gap:.5rem;"><input id="wsIn" placeholder="Your answer" style="padding:.4rem .7rem;border:1px solid var(--line);border-radius:8px;width:160px;text-transform:uppercase;" onkeydown="if(event.key==='Enter')wsCheck()"/><button class="wg-btn wg-btn-sm" onclick="wsCheck()">Check</button><button class="wg-btn wg-btn-sm" onclick="startGame('wordscramble')">Skip</button></div>`;
+          next();
+          window.wsCheck=function(){const v=document.getElementById('wsIn').value.toUpperCase().trim();attempts++;if(v===word){document.getElementById('wsMsg').innerHTML=`✅ Correct! Attempts: ${attempts}. <button class="wg-btn wg-btn-sm" onclick="startGame('wordscramble')">Next</button>`;}else{document.getElementById('wsMsg').textContent=`❌ Wrong! Try again (attempt ${attempts})`;}};
+        },
+        trivia: () => {
+          const qs=[{q:'How many letters in "Discord"?',a:'7',o:['5','6','7','8']},{q:'What color is Discord\'s logo?',a:'Blurple',o:['Blue','Purple','Blurple','Indigo']},{q:'Which game popularized Battle Royale?',a:'PUBG',o:['Fortnite','PUBG','Apex','Warzone']},{q:'What year did Discord launch?',a:'2015',o:['2013','2014','2015','2016']},{q:'Max Discord message length?',a:'2000',o:['1500','2000','4000','8000']},{q:'What is an NFT?',a:'Non-Fungible Token',o:['New File Transfer','Non-Fungible Token','Network Feed Tool','Node Function Test']},{q:'Which app is a game library?',a:'Steam',o:['Epic','Steam','Origin','GOG']},{q:'FPS stands for?',a:'Frames Per Second',o:['Fast Play Speed','Frames Per Second','First Person Shooter','Fully Processed Signal']}];
+          let qi=0,score=0;
+          const render=()=>{if(qi>=qs.length){area.querySelector('#trivArea').innerHTML=`<div style="font-size:1.2rem;">Game Over! Score: ${score}/${qs.length} 🏆<br/><br/><button class="wg-btn" onclick="startGame('trivia')">Play again</button></div>`;return;}const q=qs[qi];document.getElementById('trivQ').textContent=`Q${qi+1}: ${q.q}`;document.getElementById('trivOpts').innerHTML=[...q.o].sort(()=>Math.random()-.5).map(o=>`<button class="wg-btn" style="text-align:left;" onclick="trivAns('${escHtml(o)}')">${o}</button>`).join('');document.getElementById('trivMsg').textContent='';};
+          area.innerHTML=`<h3 style="margin:0 0 .8rem;">❓ Trivia</h3><div id="trivArea"><div id="trivQ" style="font-size:1rem;font-weight:600;margin-bottom:.7rem;"></div><div id="trivMsg" style="margin-bottom:.5rem;min-height:1.2em;color:green;font-weight:600;"></div><div id="trivOpts" style="display:flex;flex-direction:column;gap:.4rem;"></div></div>`;
+          render();
+          window.trivAns=function(a){const q=qs[qi];const m=document.getElementById('trivMsg');if(a===q.a){m.textContent='✅ Correct!';score++;}else{m.innerHTML=`❌ Wrong! Answer: ${q.a}`;}qi++;setTimeout(render,1000);};
+        },
+        reaction: () => {
+          let start,active=false;
+          area.innerHTML=`<h3 style="margin:0 0 .8rem;">⚡ Reaction Speed</h3><div id="rtBox" style="width:200px;height:200px;border-radius:16px;background:var(--bg-2);display:flex;align-items:center;justify-content:center;font-size:1rem;cursor:pointer;border:2px solid var(--line);transition:background .2s;" onclick="rtClick()">Click to start</div><div id="rtMsg" style="margin-top:.6rem;"></div>`;
+          let wait;
+          window.rtClick=function(){const box=document.getElementById('rtBox');if(!active){if(wait)clearTimeout(wait);box.style.background='var(--bg-2)';box.textContent='Wait for green...';const delay=1500+Math.random()*3000;wait=setTimeout(()=>{start=Date.now();active=true;box.style.background='#27ae60';box.textContent='CLICK NOW!';},delay);}else{const ms=Date.now()-start;active=false;box.style.background='var(--bg-2)';box.textContent='Click to try again';document.getElementById('rtMsg').textContent=`${ms}ms ${ms<200?'🔥 God-like!':ms<300?'⚡ Fast!':ms<500?'✅ Good':ms<700?'👍 Average':'🐢 Slow'}`;}};
+        },
+        minesweeper: () => {
+          const W=8,H=8,MINES=10;let board=[],revealed=[],flagged=[],done=false;
+          const init=()=>{board=Array(H).fill(null).map(()=>Array(W).fill(0));revealed=Array(H).fill(null).map(()=>Array(W).fill(false));flagged=Array(H).fill(null).map(()=>Array(W).fill(false));done=false;let m=0;while(m<MINES){const r=Math.floor(Math.random()*H),c=Math.floor(Math.random()*W);if(board[r][c]!==-1){board[r][c]=-1;m++;}}for(let r=0;r<H;r++)for(let c=0;c<W;c++)if(board[r][c]!==-1){let n=0;for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){const nr=r+dr,nc=c+dc;if(nr>=0&&nr<H&&nc>=0&&nc<W&&board[nr][nc]===-1)n++;}board[r][c]=n;}};
+          const reveal=(r,c)=>{if(r<0||r>=H||c<0||c>=W||revealed[r][c]||flagged[r][c])return;revealed[r][c]=true;if(board[r][c]===0)for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++)reveal(r+dr,c+dc);};
+          const render=()=>{const color=['','#1e90ff','#27ae60','#c0392b','#8e44ad','#c0392b','#16a085','#2c3e50','#7f8c8d'];document.getElementById('msGrid').innerHTML='';for(let r=0;r<H;r++){for(let c=0;c<W;c++){const btn=document.createElement('button');btn.style.cssText='width:28px;height:28px;border:1px solid var(--line);font-size:.7rem;font-weight:700;border-radius:4px;cursor:pointer;';if(revealed[r][c]){btn.style.background='#f0f0f0';if(board[r][c]===-1){btn.textContent='💥';btn.style.background='#c0392b';}else if(board[r][c]>0){btn.textContent=board[r][c];btn.style.color=color[board[r][c]];}}else if(flagged[r][c]){btn.textContent='🚩';btn.style.background='#f9e4e4';}else{btn.style.background='var(--bg-2)';}btn.addEventListener('click',()=>msClick(r,c));btn.addEventListener('contextmenu',(e)=>{e.preventDefault();msFlag(r,c);});document.getElementById('msGrid').appendChild(btn);}}};
+          area.innerHTML=`<h3 style="margin:0 0 .4rem;">💣 Minesweeper (8×8, 10 mines)</h3><small style="color:var(--ink-3);">Right-click to flag</small><div id="msGrid" style="display:grid;grid-template-columns:repeat(8,28px);gap:2px;margin-top:.5rem;"></div><div id="msMsg" style="margin-top:.5rem;"></div>`;
+          init();render();
+          window.msClick=function(r,c){if(done||revealed[r][c]||flagged[r][c])return;if(board[r][c]===-1){done=true;for(let rr=0;rr<H;rr++)for(let cc=0;cc<W;cc++)if(board[rr][cc]===-1)revealed[rr][cc]=true;render();document.getElementById('msMsg').innerHTML='💥 Boom! <button class="wg-btn wg-btn-sm" onclick="startGame(\'minesweeper\')">Retry</button>';return;}reveal(r,c);const safe=Array.from({length:H},(v,r)=>Array.from({length:W},(v,c)=>({r,c}))).flat().filter(({r,c})=>!revealed[r][c]&&board[r][c]!==-1);if(safe.length===0){done=true;document.getElementById('msMsg').innerHTML='🎉 You Win! <button class="wg-btn wg-btn-sm" onclick="startGame(\'minesweeper\')">Play again</button>';}render();};
+          window.msFlag=function(r,c){if(done||revealed[r][c])return;flagged[r][c]=!flagged[r][c];render();};
+        },
+        snake: () => {
+          const S=14,CELL=22;let snake=[[7,7]],dir=[0,1],food=[3,3],score=0,ival=null,over=false;
+          const rFood=()=>{food=[Math.floor(Math.random()*S),Math.floor(Math.random()*S)];};
+          area.innerHTML=`<h3 style="margin:0 0 .4rem;">🐍 Snake</h3><small style="color:var(--ink-3);">Arrow keys to move</small><canvas id="snkCv" width="${S*CELL}" height="${S*CELL}" style="display:block;border:2px solid var(--line);border-radius:10px;margin-top:.4rem;"></canvas><div id="snkMsg" style="margin-top:.4rem;"></div>`;
+          const cv=document.getElementById('snkCv'),ctx=cv.getContext('2d');
+          const draw=()=>{ctx.fillStyle='#f9f9f9';ctx.fillRect(0,0,S*CELL,S*CELL);ctx.fillStyle='#27ae60';snake.forEach(([r,c])=>{ctx.fillRect(c*CELL+1,r*CELL+1,CELL-2,CELL-2);});ctx.fillStyle='#c0392b';ctx.beginPath();ctx.arc(food[1]*CELL+CELL/2,food[0]*CELL+CELL/2,CELL/2-2,0,2*Math.PI);ctx.fill();document.getElementById('snkMsg').textContent=`Score: ${score}`;};
+          const step=()=>{const h=snake[0],nr=h[0]+dir[0],nc=h[1]+dir[1];if(nr<0||nr>=S||nc<0||nc>=S||snake.some(([r,c])=>r===nr&&c===nc)){clearInterval(ival);over=true;document.getElementById('snkMsg').innerHTML=`Game Over! Score: ${score} <button class="wg-btn wg-btn-sm" onclick="startGame('snake')">Restart</button>`;return;}snake.unshift([nr,nc]);if(nr===food[0]&&nc===food[1]){score++;rFood();}else{snake.pop();}draw();};
+          draw();ival=setInterval(step,160);
+          const kh=(e)=>{if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();if(e.key==='ArrowUp'&&dir[0]!==1)dir=[-1,0];else if(e.key==='ArrowDown'&&dir[0]!==-1)dir=[1,0];else if(e.key==='ArrowLeft'&&dir[1]!==1)dir=[0,-1];else if(e.key==='ArrowRight'&&dir[1]!==-1)dir=[0,1];};
+          document.addEventListener('keydown',kh);area._cleanup=()=>{clearInterval(ival);document.removeEventListener('keydown',kh);};
+        },
+        wordle: () => {
+          const words=['ANIME','LEVEL','VOICE','GUILD','BOOST','EMOJI','BLADE','CHASE','DREAM','FLAME','GHOST','HEART'];
+          const word=words[Math.floor(Math.random()*words.length)];
+          let attempts=[],current='',done=false;
+          const render=()=>{let html='';for(let r=0;r<6;r++){html+='<div style="display:flex;gap:3px;">';const row=attempts[r]||[];for(let c=0;c<5;c++){const ch=row[c]||'';let bg='#e0e0e0',col='#333';if(r<attempts.length){if(ch===word[c]){bg='#27ae60';col='#fff';}else if(word.includes(ch)){bg='#f39c12';col='#fff';}}else if(r===attempts.length){const cur=current[c]||'';html+=`<div style="width:40px;height:40px;border:2px solid var(--line);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;font-weight:800;background:${cur?'#fff':'var(--bg-2)'};">${cur}</div>`; continue;}html+=`<div style="width:40px;height:40px;border:2px solid var(--line);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;font-weight:800;background:${bg};color:${col};">${ch}</div>`;}html+='</div>';}document.getElementById('wordleBoard').innerHTML=html;};
+          area.innerHTML=`<h3 style="margin:0 0 .4rem;">💬 Wordle (5-letter Discord words)</h3><div id="wordleBoard" style="display:flex;flex-direction:column;gap:3px;margin:.5rem 0;"></div><div id="wordleMsg" style="margin-bottom:.5rem;min-height:1.2em;"></div><div style="display:flex;gap:.4rem;"><input id="wordleIn" maxlength="5" placeholder="5 letters" style="padding:.4rem .6rem;border:1px solid var(--line);border-radius:8px;width:120px;text-transform:uppercase;" onkeydown="if(event.key==='Enter')wordleSubmit()"/><button class="wg-btn wg-btn-sm" onclick="wordleSubmit()">Guess</button></div>`;
+          render();
+          window.wordleSubmit=function(){if(done)return;const v=document.getElementById('wordleIn').value.toUpperCase().trim();if(v.length!==5){document.getElementById('wordleMsg').textContent='Need 5 letters!';return;}attempts.push([...v]);current='';document.getElementById('wordleIn').value='';if(v===word){done=true;render();document.getElementById('wordleMsg').innerHTML=`🎉 Correct! <button class="wg-btn wg-btn-sm" onclick="startGame('wordle')">New word</button>`;return;}if(attempts.length>=6){done=true;render();document.getElementById('wordleMsg').innerHTML=`💀 It was ${word}. <button class="wg-btn wg-btn-sm" onclick="startGame('wordle')">Try again</button>`;return;}document.getElementById('wordleMsg').textContent='';render();};
+          document.getElementById('wordleIn').addEventListener('input',function(){current=this.value.toUpperCase().slice(0,5);render();});
+        },
+        colormatch: () => {
+          const colors=['#c0392b','#27ae60','#2980b9','#f39c12','#8e44ad','#16a085'];const names=['Red','Green','Blue','Orange','Purple','Teal'];
+          let score=0,high=0,ival2=null,timeLeft=30;
+          const next=()=>{const ci=Math.floor(Math.random()*colors.length);const wrongNames=[...names].filter((_,i)=>i!==ci).sort(()=>Math.random()-.5).slice(0,3);const opts=[names[ci],...wrongNames].sort(()=>Math.random()-.5);document.getElementById('cmBox').style.background=colors[ci];document.getElementById('cmBox').dataset.c=names[ci];document.getElementById('cmOpts').innerHTML=opts.map(o=>`<button class="wg-btn" style="min-width:70px;" onclick="cmPick('${o}')">${o}</button>`).join('');document.getElementById('cmMsg').textContent='';};
+          area.innerHTML=`<h3 style="margin:0 0 .4rem;">🎨 Color Match</h3><div id="cmBox" style="width:120px;height:120px;border-radius:16px;margin:.5rem 0;border:2px solid var(--line);"></div><div id="cmOpts" style="display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:.5rem;"></div><div id="cmMsg" style="min-height:1.2em;"></div><div id="cmTimer" style="font-size:.82rem;color:var(--ink-3);">Time: 30 | Score: 0</div>`;
+          next();
+          ival2=setInterval(()=>{timeLeft--;document.getElementById('cmTimer').textContent=`Time: ${timeLeft} | Score: ${score}`;if(timeLeft<=0){clearInterval(ival2);area.innerHTML+=`<div style="margin-top:.7rem;font-size:1rem;">Time's up! Score: ${score} <button class="wg-btn wg-btn-sm" onclick="startGame('colormatch')">Play again</button></div>`;document.getElementById('cmOpts').innerHTML='';}},1000);
+          window.cmPick=function(n){const correct=document.getElementById('cmBox').dataset.c;if(n===correct){score++;document.getElementById('cmMsg').textContent='✅ Correct!';}else{document.getElementById('cmMsg').textContent=`❌ It was ${correct}`;}document.getElementById('cmTimer').textContent=`Time: ${timeLeft} | Score: ${score}`;setTimeout(next,500);};
+          area._cleanup=()=>{if(ival2)clearInterval(ival2);};
+        },
+        catch: () => {
+          const W=300,H=300,PW=60,PH=10,ITEM=20,FALL_SPEED=4;let px=(W-PW)/2,score2=0,lives=3,items=[],animId,over2=false;
+          area.innerHTML=`<h3 style="margin:0 0 .4rem;">🎪 Catch It!</h3><small style="color:var(--ink-3);">Move mouse / touch to catch</small><canvas id="catchCv" width="${W}" height="${H}" style="display:block;border:2px solid var(--line);border-radius:10px;margin-top:.4rem;cursor:none;"></canvas><div id="catchMsg" style="margin-top:.4rem;"></div>`;
+          const cv2=document.getElementById('catchCv'),ctx2=cv2.getContext('2d');
+          const spawnItem=()=>items.push({x:Math.random()*(W-ITEM),y:-ITEM,speed:FALL_SPEED+Math.random()*3,bad:Math.random()<.25});
+          let spawnT=0;
+          const frame=()=>{if(over2)return;ctx2.clearRect(0,0,W,H);ctx2.fillStyle='#f8f8f8';ctx2.fillRect(0,0,W,H);spawnT++;if(spawnT%40===0)spawnItem();items=items.filter(it=>{it.y+=it.speed;if(it.y>H){if(!it.bad)lives--;document.getElementById('catchMsg').textContent=`❤️ ${lives}  🏆 ${score2}`;if(lives<=0){over2=true;document.getElementById('catchMsg').innerHTML=`Game Over! Score: ${score2} <button class="wg-btn wg-btn-sm" onclick="startGame('catch')">Retry</button>`;return false;}return false;}ctx2.font=`${ITEM}px serif`;ctx2.fillText(it.bad?'💣':'⭐',it.x,it.y+ITEM);if(it.y+ITEM>=H-PH-10&&it.y+ITEM<=H-10&&it.x+ITEM>px&&it.x<px+PW){if(!it.bad){score2++;document.getElementById('catchMsg').textContent=`❤️ ${lives}  🏆 ${score2}`;}else{lives--;document.getElementById('catchMsg').textContent=`❤️ ${lives}  🏆 ${score2}`;if(lives<=0){over2=true;document.getElementById('catchMsg').innerHTML=`Game Over! Score: ${score2} <button class="wg-btn wg-btn-sm" onclick="startGame('catch')">Retry</button>`;return false;}}return false;}return true;});ctx2.fillStyle='#2980b9';ctx2.beginPath();ctx2.roundRect(px,H-PH-10,PW,PH,5);ctx2.fill();animId=requestAnimationFrame(frame);};
+          frame();
+          const mm=(e)=>{const r=cv2.getBoundingClientRect();px=Math.max(0,Math.min(W-PW,(e.clientX||e.touches?.[0]?.clientX||0)-r.left-PW/2));};
+          cv2.addEventListener('mousemove',mm);cv2.addEventListener('touchmove',mm,{passive:true});
+          area._cleanup=()=>{cancelAnimationFrame(animId);cv2.removeEventListener('mousemove',mm);cv2.removeEventListener('touchmove',mm);};
+        }
+      };
+      if (area._cleanup) { try { area._cleanup(); } catch {} delete area._cleanup; }
+      G[id]?.();
+    };
+
+    window.wpToggleChange = function(enabled) {
+      if (enabled) { startWallpaperSlideshow(); } else { clearWallpaper(); }
+      localStorage.setItem('kiki_wallpaper', JSON.stringify({enabled,interval:_wpInterval,index:_wpIdx}));
+    };
+    window.wpSetInterval = function(ms) {
+      _wpInterval = Number(ms);
+      if (_wpEnabled) { stopWallpaperSlideshow(); startWallpaperSlideshow(); }
+      localStorage.setItem('kiki_wallpaper', JSON.stringify({enabled:_wpEnabled,interval:_wpInterval,index:_wpIdx}));
+    };
+    window.wpNext = function() { _wpIdx=(_wpIdx+1)%ALL_WALLPAPERS.length; setWallpaper(ALL_WALLPAPERS[_wpIdx]); const pv=document.getElementById('wpPreview'); if(pv){pv.style.backgroundImage=`url('${ALL_WALLPAPERS[_wpIdx]}')`;pv.style.backgroundSize='cover';} localStorage.setItem('kiki_wallpaper',JSON.stringify({enabled:_wpEnabled,interval:_wpInterval,index:_wpIdx})); };
+    window.wpPrev = function() { _wpIdx=(_wpIdx-1+ALL_WALLPAPERS.length)%ALL_WALLPAPERS.length; setWallpaper(ALL_WALLPAPERS[_wpIdx]); const pv=document.getElementById('wpPreview'); if(pv){pv.style.backgroundImage=`url('${ALL_WALLPAPERS[_wpIdx]}')`;pv.style.backgroundSize='cover';} localStorage.setItem('kiki_wallpaper',JSON.stringify({enabled:_wpEnabled,interval:_wpInterval,index:_wpIdx})); };
+
+    // === WALLPAPER SLIDESHOW ===
+    const WALLPAPER_LIST = [
+      // Anime - waifu.im style via picsum with curated seeds
+      ...Array.from({length:50},(_,i)=>`https://picsum.photos/seed/anime${i+1}/1920/1080`),
+      // Cars - picsum car seeds
+      ...Array.from({length:20},(_,i)=>`https://picsum.photos/seed/car${i+100}/1920/1080`),
+      // Nature/Aesthetic
+      ...Array.from({length:30},(_,i)=>`https://picsum.photos/seed/bg${i+200}/1920/1080`),
+    ];
+    // Specific beautiful picsum seeds (verified aesthetic ones)
+    const WALLPAPER_SEEDS = [
+      'animek1','animek2','sakura','night','galaxy','neon','cyberpunk','forest','ocean','mtn',
+      'tokyonight','synthwave','lofi','aesthetic1','aesthetic2','city','rain','snow','sunset','dawn',
+      'flowers','cherry','bamboo','temple','shrine','autumn','spring','lantern','firefly','moonlight',
+      'ramen','sushi','shibuya','akihabara','harajuku','kyoto','osaka','nagoya','mount','fuji',
+      'car001','car002','car003','car004','car005','car006','car007','car008','car009','car010',
+      'ferrari','lambo','bugatti','mclaren','porsche','bmwm','audi','lexus','nsx','supra',
+      'drift','jdm','eurobeat','nightdrive','trackday','supercar','rally','f1','nurburgring','touge',
+      'nature1','nature2','waterfall','cliff','cave','aurora','milkyway','desert','volcano','tundra',
+      'anime1','anime2','anime3','anime4','anime5','anime6','anime7','anime8','anime9','anime10',
+      'mecha1','sword','magic','portal','dragon','demon','samurai','ninja','shinobi','ronin',
+      'lofi1','lofi2','pixel1','vaporwave','synthwave2','retrowave','dreamcore','weirdcore','liminal','surreal',
+    ].map(s => `https://picsum.photos/seed/${s}/1920/1080`);
+
+    const ALL_WALLPAPERS = [...new Set([...WALLPAPER_LIST, ...WALLPAPER_SEEDS])];
+    let _wpIdx = 0, _wpTimer = null, _wpEnabled = false, _wpInterval = 150000; // 2.5 min
+
+    function initWallpaperSlideshow() {
+      const saved = localStorage.getItem('kiki_wallpaper');
+      if (saved) {
+        try {
+          const d = JSON.parse(saved);
+          _wpEnabled = d.enabled !== false;
+          _wpInterval = d.interval || 150000;
+          _wpIdx = d.index || 0;
+        } catch {}
+      }
+      if (_wpEnabled) startWallpaperSlideshow();
+    }
+
+    function startWallpaperSlideshow() {
+      stopWallpaperSlideshow();
+      _wpEnabled = true;
+      setWallpaper(ALL_WALLPAPERS[_wpIdx % ALL_WALLPAPERS.length]);
+      _wpTimer = setInterval(() => {
+        _wpIdx = (_wpIdx + 1) % ALL_WALLPAPERS.length;
+        setWallpaper(ALL_WALLPAPERS[_wpIdx]);
+        localStorage.setItem('kiki_wallpaper', JSON.stringify({enabled:true,interval:_wpInterval,index:_wpIdx}));
+      }, _wpInterval);
+    }
+
+    function stopWallpaperSlideshow() {
+      if (_wpTimer) { clearInterval(_wpTimer); _wpTimer = null; }
+    }
+
+    function setWallpaper(url) {
+      document.body.style.backgroundImage = `url('${url}')`;
+      document.body.style.backgroundSize = 'cover';
+      document.body.style.backgroundPosition = 'center';
+      document.body.style.backgroundAttachment = 'fixed';
+      document.body.style.backgroundRepeat = 'no-repeat';
+      document.body.classList.add('has-wallpaper');
+    }
+
+    function clearWallpaper() {
+      document.body.style.backgroundImage = '';
+      document.body.classList.remove('has-wallpaper');
+      stopWallpaperSlideshow();
+      _wpEnabled = false;
+      localStorage.setItem('kiki_wallpaper', JSON.stringify({enabled:false}));
+    }
 
     window.saveAntiNuke = function() {
       const mods = {};
