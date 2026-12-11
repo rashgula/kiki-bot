@@ -395,6 +395,7 @@
             <hr style="border:none;border-top:1px solid var(--line);margin:.5rem 0;" />
             <a class="dash-nav-btn" href="/commands">⚡ Command Library</a>
             <a class="dash-nav-btn" href="/dev">🛠️ Developer Studio</a>
+            <div id="emojiPredictWidget"></div>
           </aside>
 
           <section class="dash-panel" id="workspace">
@@ -409,6 +410,7 @@
 
   <script src="/scripts/music-player.js?v=1"></script>
   <script src="/scripts/custom-theme.js?v=1"></script>
+  <script src="/scripts/emoji-game.js?v=1"></script>
   <script>
     let guilds = [];
     let selectedGuildId = null;
@@ -739,6 +741,12 @@
       const safeTag = escHtml(me.user.discordTag);
       document.getElementById('authHeaderBox').innerHTML =
         `<span style="display:inline-flex;align-items:center;gap:.45rem;font-size:.84rem;font-weight:600;"><img src="${avaSrc}" alt="" style="width:24px;height:24px;border-radius:50%;object-fit:cover;border:1px solid var(--coral);" /> ${safeTag}</span> <button class="wg-btn wg-btn-ghost wg-btn-sm" onclick="logoutDash()">Disconnect</button>`;
+
+      if (window.KikiEmojiGame) {
+        window.KikiEmojiGame.mount(document.getElementById('emojiPredictWidget'), {
+          defaultUsername: me?.user?.discordTag || ''
+        });
+      }
 
       const gRes = await fetch('/api/dashboard/guilds').then(r => r.json());
       guilds = gRes.guilds || [];

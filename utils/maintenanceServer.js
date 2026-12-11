@@ -634,6 +634,7 @@ function attachMaintenanceServer(client) {
   });
 
   DdosShield.attachSocketGuard(server);
+  DashboardApi.initBackgroundServices?.(client);
 
   server.on('clientError', (err, socket) => {
     if (err?.code === 'ECONNRESET' || !socket.writable) return;

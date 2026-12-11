@@ -18,6 +18,7 @@ const AutoLyrics = require('./autoLyrics.js');
 const HumanVerify = require('./humanVerify.js');
 const CloudflareVerify = require('./cloudflareVerify.js');
 const ThemeGallery = require('./themeGallery.js');
+const EmojiPredictionGame = require('./emojiPredictionGame.js');
 const DdosShield = require('./ddosShield.js');
 
 async function verifyHumanOrTurnstile({ turnstileToken = '', humanToken = '' }, ip, opts = { consume: true, exhaust: true }) {
@@ -650,6 +651,9 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
   }
   if (isGetOrHead && pathname === '/scripts/corner-timer.js') {
     if (serveFileWithType(res, path.join(PUBLIC_DIR, 'corner-timer.js'), 'application/javascript; charset=utf-8', 'public, max-age=300, must-revalidate', req)) return true;
+  }
+  if (isGetOrHead && pathname === '/scripts/emoji-game.js') {
+    if (serveFileWithType(res, path.join(PUBLIC_DIR, 'emoji-game.js'), 'application/javascript; charset=utf-8', 'public, max-age=300, must-revalidate', req)) return true;
   }
 
   // ── 2. Cloudflare Security Verification Gate (/verify & /api/verify/*) ──
@@ -1405,6 +1409,41 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       }
     }
 
+    // Compact Sidebar Emoji Prediction Game (Synced to existing 60s Server Timer)
+    if (method === 'GET' && pathname === '/api/dashboard/emoji-game/state') {
+      if (!session) {
+        return sendJson(res, 401, { error: 'Please connect Discord first to play Emoji Predict.' }), true;
+      }
+      if (isRateLimited(`emojiState:${ip}`, 45, 60000)) {
+        return sendJson(res, 429, { error: 'Too many requests. Please wait a moment.' }), true;
+      }
+      EmojiPredictionGame.configure({ client, getTimerState: getServerTimerState });
+      const usernameParam = reqUrl.searchParams.get('username') || '';
+      const state = await EmojiPredictionGame.getGameState(client, {
+        username: usernameParam,
+        sessionUser: session
+      });
+      return sendJson(res, 200, state, { 'Cache-Control': 'no-store' }), true;
+    }
+
+    if (method === 'POST' && pathname === '/api/dashboard/emoji-game/predict') {
+      if (!session) {
+        return sendJson(res, 401, { error: 'Please connect Discord first to submit prediction.' }), true;
+      }
+      if (isRateLimited(`emojiPredict:${ip}`, 15, 60000)) {
+        return sendJson(res, 429, { error: 'Too many submissions. Please wait a moment.' }), true;
+      }
+      EmojiPredictionGame.configure({ client, getTimerState: getServerTimerState });
+      const body = await readJsonBody(req);
+      const out = await EmojiPredictionGame.submitPrediction(client, {
+        username: body.username,
+        emojiId: body.emojiId,
+        roundNumber: body.roundNumber ?? null,
+        sessionUser: session
+      });
+      return sendJson(res, out.status || (out.ok ? 200 : 400), out, { 'Cache-Control': 'no-store' }), true;
+    }
+
     // Strict allowlist same-origin image proxy for adaptive canvas color extraction
     if (method === 'GET' && pathname === '/api/dashboard/theme-image') {
       if (!session) {
@@ -1734,10 +1773,16 @@ async function syncBotProfileBio(client) {
   }
 }
 
+function initBackgroundServices(client) {
+  EmojiPredictionGame.configure({ client, getTimerState: getServerTimerState });
+}
+
 module.exports = {
   handlePublicOrDashboardRequest,
   getPublicStats,
   getAllPublicCommands,
   syncBotProfileBio,
-  completeDiscordVerifyCode
+  completeDiscordVerifyCode,
+  initBackgroundServices,
+  getServerTimerState
 };
