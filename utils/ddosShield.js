@@ -253,6 +253,7 @@ function classifyRoute(pathname, method) {
   ) {
     return { tier: 'static', limit: 150 };
   }
+  if (pathname === '/api/public/timer') return { tier: 'publicTimer', limit: 120 };
   if (pathname.startsWith('/api/public/')) return { tier: 'publicApi', limit: 45 };
   if (pathname.startsWith('/api/verify/') || pathname.startsWith('/api/auth/') || pathname.startsWith('/api/dashboard/auth/')) return { tier: 'auth', limit: 35 };
   if (pathname.startsWith('/api/dashboard/')) {

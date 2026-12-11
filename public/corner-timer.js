@@ -1,4 +1,4 @@
-// KIKI Website - 1-Minute Auto-Resetting Corner Timer Widget
+// KIKI Website - Server-Synchronized 1-Minute Auto-Resetting Corner Timer Widget
 (function () {
   if (window.__kikiCornerTimerLoaded || !document.body) return;
   window.__kikiCornerTimerLoaded = true;
@@ -118,20 +118,20 @@
 
   const widget = document.createElement('aside');
   widget.className = 'kiki-corner-timer';
-  widget.setAttribute('aria-label', '1 Minute Auto-Reset Timer');
+  widget.setAttribute('aria-label', 'Server 1 Minute Auto-Reset Timer');
   widget.innerHTML = `
     <div class="kiki-ct-ring-wrap">
       <svg class="kiki-ct-ring" viewBox="0 0 36 36" aria-hidden="true">
         <circle class="kiki-ct-track" cx="18" cy="18" r="15"></circle>
         <circle class="kiki-ct-progress" id="kikiCtRing" cx="18" cy="18" r="15" stroke-dasharray="${RING_CIRCUMFERENCE.toFixed(2)}" stroke-dashoffset="0"></circle>
       </svg>
-      <span class="kiki-ct-sec-badge" id="kikiCtSecBadge">60</span>
+      <span class="kiki-ct-sec-badge" id="kikiCtSecBadge">--</span>
     </div>
     <div class="kiki-ct-meta">
-      <span class="kiki-ct-time" id="kikiCtTime">01:00</span>
-      <span class="kiki-ct-label" id="kikiCtSub">Auto-reset 1m</span>
+      <span class="kiki-ct-time" id="kikiCtTime">--:--</span>
+      <span class="kiki-ct-label" id="kikiCtSub">Server Timer</span>
     </div>
-    <span class="kiki-ct-cycle" id="kikiCtCycle">#1</span>
+    <span class="kiki-ct-cycle" id="kikiCtCycle">#-</span>
     <button type="button" class="kiki-ct-min-btn" id="kikiCtToggle" title="Compact view">−</button>
   `;
   document.body.appendChild(widget);
@@ -155,22 +155,40 @@
     syncCompact();
   });
 
-  // Drift-free 60-second repeating countdown
-  const epochStart = Date.now();
+  // Anchored strictly to server's persistent epoch so page refreshes never reset the clock
+  let serverStartedAtMs = null;
+  let serverClockOffsetMs = 0;
   let lastCycle = 0;
 
+  async function syncWithServer() {
+    try {
+      const t0 = Date.now();
+      const res = await fetch('/api/public/timer', { cache: 'no-store' });
+      const data = await res.json();
+      const t1 = Date.now();
+      if (res.ok && Number.isFinite(data?.startedAtMs) && Number.isFinite(data?.serverNowMs)) {
+        const midpoint = Math.round((t0 + t1) / 2);
+        serverStartedAtMs = Number(data.startedAtMs);
+        serverClockOffsetMs = Number(data.serverNowMs) - midpoint;
+        renderTick();
+      }
+    } catch {}
+  }
+
   function renderTick() {
-    const elapsedSec = Math.floor((Date.now() - epochStart) / 1000);
+    if (serverStartedAtMs === null) return;
+    const serverNow = Date.now() + serverClockOffsetMs;
+    const elapsedSec = Math.max(0, Math.floor((serverNow - serverStartedAtMs) / 1000));
     const cycleNum = Math.floor(elapsedSec / CYCLE_SECONDS) + 1;
     const secIntoCycle = elapsedSec % CYCLE_SECONDS;
-    const remaining = CYCLE_SECONDS - secIntoCycle; // counts 60 -> 1, then immediately resets to 60
+    const remaining = CYCLE_SECONDS - secIntoCycle;
 
     if (cycleNum !== lastCycle && lastCycle !== 0) {
       widget.classList.add('is-reset-flash');
       subEl.textContent = 'Reset!';
       setTimeout(() => {
         widget.classList.remove('is-reset-flash');
-        subEl.textContent = 'Auto-reset 1m';
+        subEl.textContent = 'Server Timer';
       }, 900);
     }
     lastCycle = cycleNum;
@@ -186,6 +204,10 @@
     ringEl.style.stroke = remaining <= 10 ? '#a855f7' : '#f1664e';
   }
 
-  renderTick();
+  syncWithServer();
   setInterval(renderTick, 250);
+  setInterval(syncWithServer, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncWithServer();
+  });
 })();

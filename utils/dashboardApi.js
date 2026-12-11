@@ -53,6 +53,24 @@ function generateStrongOtp(len = 8) {
 
 const MAX_CHALLENGE_MAP = 1000;
 const STATIC_CACHE = new Map(); // filePath -> { raw, gzip, loadedAt }
+const SERVER_TIMER_ORIGIN_MS = Date.now();
+const SERVER_TIMER_CYCLE_SEC = 60;
+
+function getServerTimerState() {
+  const serverNowMs = Date.now();
+  const elapsedMs = Math.max(0, serverNowMs - SERVER_TIMER_ORIGIN_MS);
+  const cycleMs = SERVER_TIMER_CYCLE_SEC * 1000;
+  const cycleNumber = Math.floor(elapsedMs / cycleMs) + 1;
+  const elapsedInCycleSec = Math.floor((elapsedMs % cycleMs) / 1000);
+  const remainingSec = SERVER_TIMER_CYCLE_SEC - elapsedInCycleSec;
+  return {
+    cycleSeconds: SERVER_TIMER_CYCLE_SEC,
+    serverNowMs,
+    startedAtMs: SERVER_TIMER_ORIGIN_MS,
+    cycleNumber,
+    remainingSec
+  };
+}
 let cachedStatsEntry = null;
 let cachedPublicCommandsEntry = null;
 
@@ -738,6 +756,10 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
   }
 
   // ── 3. Public Read-Only APIs (Cached against Flood) ─────────────
+  if (isGetOrHead && pathname === '/api/public/timer') {
+    return sendJson(res, 200, getServerTimerState(), { 'Cache-Control': 'no-store' }), true;
+  }
+
   if (isGetOrHead && pathname === '/api/public/stats') {
     const now = Date.now();
     if (!cachedStatsEntry || (now - cachedStatsEntry.at) > 5000) {
