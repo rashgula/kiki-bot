@@ -937,6 +937,25 @@
       animation: row-open .22s cubic-bezier(.22,1,.36,1) forwards;
     }
   </style>
+  <style>
+    /* kiki-enhance cursor/transition for commands dark page */
+    #kk-cursor {
+      position:fixed;top:0;left:0;width:10px;height:10px;margin:-5px 0 0 -5px;
+      border-radius:50%;background:rgba(220,210,240,.85);
+      box-shadow:0 0 6px 1px rgba(130,80,220,.5);
+      pointer-events:none;z-index:99999;opacity:0;
+      transform:translate3d(-200px,-200px,0);
+      transition:opacity .2s,width .18s cubic-bezier(.22,1,.36,1),height .18s cubic-bezier(.22,1,.36,1),margin .18s cubic-bezier(.22,1,.36,1),background-color .18s;
+      will-change:transform;
+    }
+    #kk-cursor.kk-visible{opacity:1;}
+    #kk-cursor.kk-hover{width:20px;height:20px;margin:-10px 0 0 -10px;background:var(--coral,#f1664e);box-shadow:0 0 12px 3px rgba(241,102,78,.7);}
+    #kk-cursor.kk-click{width:7px;height:7px;margin:-3.5px 0 0 -3.5px;}
+    body.kk-cursor-on,body.kk-cursor-on a,body.kk-cursor-on button{cursor:none!important;}
+    #kk-curtain{position:fixed;inset:0;z-index:99998;pointer-events:none;background:#07050e;transform:translateY(100%);transition:transform .42s cubic-bezier(.86,0,.07,1);}
+    #kk-curtain.kk-out{transform:translateY(0);pointer-events:all;}
+    #kk-curtain.kk-in{transform:translateY(-100%);transition:transform .38s cubic-bezier(.86,0,.07,1);}
+  </style>
 </head>
 <body>
   <div class="codex-aura"></div>
@@ -1519,5 +1538,6 @@
     })();
   </script>
   <script src="/scripts/corner-timer.js?v=1"></script>
+  <script src="/kiki-enhance.js?v=1" defer></script>
 </body>
 </html>
