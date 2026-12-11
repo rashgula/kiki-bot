@@ -426,6 +426,7 @@
     let otpSessionToken = '';
     let loginMode = 'userid';
     let isGlobalOwner = false;
+    let allBotGuilds = [];
 
     // Human verification state
     let hvMode = 'slider';
@@ -755,11 +756,12 @@
 
       const gRes = await fetch('/api/dashboard/guilds').then(r => r.json());
       guilds = gRes.guilds || [];
+      allBotGuilds = gRes.allBotGuilds || [];
       isGlobalOwner = !!me.isGlobalOwner;
 
       document.getElementById('authBannerTitle').textContent = `Connected as ${me.user.discordTag}`;
       if (isGlobalOwner) {
-        document.getElementById('authBannerDesc').textContent = `🔮 Bot Owner Mode — KIKI is active in ${guilds.length} server${guilds.length === 1 ? '' : 's'}.`;
+        document.getElementById('authBannerDesc').textContent = `🔮 Bot Owner Mode — KIKI is active in ${allBotGuilds.length} server${allBotGuilds.length === 1 ? '' : 's'}.`;
         document.getElementById('ownerNavWrap').style.display = 'block';
         // Re-attach click listener for newly visible owner panel button
         const ownerBtn = document.querySelector('.dash-nav-btn[data-tab="ownerPanel"]');
@@ -852,16 +854,16 @@
       }
 
       if (activeTab === 'ownerPanel') {
-        const totalMembers = guilds.reduce((s, g) => s + (g.memberCount || 0), 0);
+        const totalMembers = allBotGuilds.reduce((s, g) => s + (g.memberCount || 0), 0);
         el.innerHTML = `
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;margin-bottom:1.25rem;flex-wrap:wrap;">
             <div>
               <h2 style="margin:0 0 .2rem;font-size:1.35rem;">🔮 Bot Owner Panel</h2>
-              <p style="margin:0;color:var(--ink-2);font-size:.88rem;">KIKI is in <b>${guilds.length}</b> servers · <b>${totalMembers.toLocaleString()}</b> total members. Click any card to manage that server.</p>
+              <p style="margin:0;color:var(--ink-2);font-size:.88rem;">KIKI is in <b>${allBotGuilds.length}</b> servers · <b>${totalMembers.toLocaleString()}</b> total members. Click any card to manage that server.</p>
             </div>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:.85rem;">
-            ${guilds.map(g => {
+            ${allBotGuilds.map(g => {
               const gid = /^\d{17,20}$/.test(String(g.id || '')) ? String(g.id) : '';
               const gName = escHtml(g.name || 'Unknown');
               const gIcon = escHtml(safeUrl(g.iconUrl));

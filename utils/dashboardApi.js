@@ -916,19 +916,18 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
         return sendJson(res, 401, { error: 'Connect Discord first to view your servers.' }), true;
       }
       const isGlobalOwner = config.OWNER_IDS.includes(session.discordId);
-      let guilds;
+      const guilds = await getAccessibleGuildsForUser(client, session.discordId);
+      let allBotGuilds;
       if (isGlobalOwner) {
         const cfg = KIKI.loadConfig();
-        guilds = [...(client?.guilds?.cache?.values() || [])].map(g => ({
+        allBotGuilds = [...(client?.guilds?.cache?.values() || [])].map(g => ({
           ...buildSanitizedGuildConfig(g, cfg),
           accessRole: 'Bot Owner',
           isServerOwner: false,
           isBotAdder: false
         })).sort((a, b) => (b.memberCount || 0) - (a.memberCount || 0));
-      } else {
-        guilds = await getAccessibleGuildsForUser(client, session.discordId);
       }
-      return sendJson(res, 200, { guilds, isGlobalOwner }), true;
+      return sendJson(res, 200, { guilds, isGlobalOwner, allBotGuilds }), true;
     }
 
     // ── Human Verification Endpoints (PNG Puzzle Slider & Security Code) ──
