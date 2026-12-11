@@ -396,6 +396,10 @@
             <a class="dash-nav-btn" href="/commands">⚡ Command Library</a>
             <a class="dash-nav-btn" href="/dev">🛠️ Developer Studio</a>
             <div id="emojiPredictWidget"></div>
+            <div id="ownerNavWrap" style="display:none;">
+              <hr style="border:none;border-top:1px solid #9b59b644;margin:.5rem 0;" />
+              <button class="dash-nav-btn" data-tab="ownerPanel" style="background:linear-gradient(135deg,#2a1a3e,#1a0a2e);color:#bb8fce;border-color:#9b59b655;font-weight:700;">🔮 Bot Owner Panel</button>
+            </div>
           </aside>
 
           <section class="dash-panel" id="workspace">
@@ -421,6 +425,7 @@
     let otpUserId = '';
     let otpSessionToken = '';
     let loginMode = 'userid';
+    let isGlobalOwner = false;
 
     // Human verification state
     let hvMode = 'slider';
@@ -750,10 +755,26 @@
 
       const gRes = await fetch('/api/dashboard/guilds').then(r => r.json());
       guilds = gRes.guilds || [];
+      isGlobalOwner = !!me.isGlobalOwner;
 
       document.getElementById('authBannerTitle').textContent = `Connected as ${me.user.discordTag}`;
-      document.getElementById('authBannerDesc').textContent =
-        `Showing ${guilds.length} server${guilds.length === 1 ? '' : 's'} where you are joined and are Owner or Bot Adder.`;
+      if (isGlobalOwner) {
+        document.getElementById('authBannerDesc').textContent = `🔮 Bot Owner Mode — KIKI is active in ${guilds.length} server${guilds.length === 1 ? '' : 's'}.`;
+        document.getElementById('ownerNavWrap').style.display = 'block';
+        // Re-attach click listener for newly visible owner panel button
+        const ownerBtn = document.querySelector('.dash-nav-btn[data-tab="ownerPanel"]');
+        if (ownerBtn && !ownerBtn._listenerAttached) {
+          ownerBtn._listenerAttached = true;
+          ownerBtn.addEventListener('click', () => {
+            activeTab = 'ownerPanel';
+            document.querySelectorAll('.dash-nav-btn[data-tab]').forEach(b => b.classList.toggle('is-active', b === ownerBtn));
+            renderTab();
+          });
+        }
+      } else {
+        document.getElementById('authBannerDesc').textContent =
+          `Showing ${guilds.length} server${guilds.length === 1 ? '' : 's'} where you are joined and are Owner or Bot Adder.`;
+      }
 
       if (guilds.length === 0) {
         document.getElementById('noGuildsCard').style.display = 'block';
@@ -799,6 +820,14 @@
       await loadGuildDetails(gid);
     };
 
+    window.selectOwnerGuild = async function(gid) {
+      selectedGuildId = gid;
+      activeTab = 'overview';
+      document.querySelectorAll('.dash-nav-btn[data-tab]').forEach(b => b.classList.toggle('is-active', b.dataset.tab === 'overview'));
+      renderGuildPicker();
+      await loadGuildDetails(gid);
+    };
+
     async function loadGuildDetails(gid) {
       const res = await fetch(`/api/dashboard/guild/${gid}`);
       guildDetails = await res.json();
@@ -821,6 +850,46 @@
       if (musicPlayerCtrl && activeTab !== 'music') {
         musicPlayerCtrl.unmount();
       }
+
+      if (activeTab === 'ownerPanel') {
+        const totalMembers = guilds.reduce((s, g) => s + (g.memberCount || 0), 0);
+        el.innerHTML = `
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;margin-bottom:1.25rem;flex-wrap:wrap;">
+            <div>
+              <h2 style="margin:0 0 .2rem;font-size:1.35rem;">🔮 Bot Owner Panel</h2>
+              <p style="margin:0;color:var(--ink-2);font-size:.88rem;">KIKI is in <b>${guilds.length}</b> servers · <b>${totalMembers.toLocaleString()}</b> total members. Click any card to manage that server.</p>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:.85rem;">
+            ${guilds.map(g => {
+              const gid = /^\d{17,20}$/.test(String(g.id || '')) ? String(g.id) : '';
+              const gName = escHtml(g.name || 'Unknown');
+              const gIcon = escHtml(safeUrl(g.iconUrl));
+              const members = Number(g.memberCount || 0);
+              const shields = Number(g.summary?.enabledShields || 0);
+              const musicOn = g.summary?.musicEnabled !== false;
+              const antinukeOn = Boolean(g.summary?.masterAntinuke);
+              const isActive = gid === selectedGuildId;
+              return `<div onclick="selectOwnerGuild('${escHtml(gid)}')" style="cursor:pointer;padding:.9rem;border-radius:16px;border:1px solid ${isActive ? 'var(--coral)' : 'var(--line)'};background:${isActive ? '#fff8f6' : '#fff'};box-shadow:${isActive ? '0 0 0 3px var(--coral-tint)' : 'none'};transition:all .18s;display:flex;flex-direction:column;gap:.6rem;">
+                <div style="display:flex;align-items:center;gap:.6rem;">
+                  <img src="${gIcon}" alt="${gName}" style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:2px solid var(--line);flex:none;" />
+                  <div style="flex:1;min-width:0;">
+                    <b style="font-size:.87rem;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${gName}</b>
+                    <small style="color:var(--ink-3);font-size:.71rem;">${members.toLocaleString()} members</small>
+                  </div>
+                </div>
+                <div style="display:flex;gap:.35rem;flex-wrap:wrap;">
+                  <span style="font-size:.69rem;padding:.12rem .42rem;border-radius:6px;background:${antinukeOn ? '#eef6ea' : 'var(--p1)'};color:${antinukeOn ? '#3d8b57' : 'var(--ink-3)'};">🛡️ ${shields} shields</span>
+                  <span style="font-size:.69rem;padding:.12rem .42rem;border-radius:6px;background:${musicOn ? '#eef6ea' : 'var(--p1)'};color:${musicOn ? '#3d8b57' : 'var(--ink-3)'};">🎵 ${musicOn ? 'On' : 'Off'}</span>
+                  <span style="font-size:.69rem;padding:.12rem .42rem;border-radius:6px;background:var(--p1);color:var(--ink-3);">👥 ${g.summary?.prefix || '&'}</span>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        `;
+        return;
+      }
+
       if (activeTab === 'customtheme') {
         if (window.KikiCustomTheme) {
           window.KikiCustomTheme.mountStudio(el, { onToast: showToast });

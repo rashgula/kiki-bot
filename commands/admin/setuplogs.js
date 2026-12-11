@@ -77,9 +77,9 @@ async function createOrFindTextChannel(guild, categoryId, name, topic, isPublicV
     });
   } else {
     if (channel.parentId !== categoryId) {
-      await channel.setParent(categoryId).catch(() => {});
+      await channel.setParent(categoryId).catch(() => { });
     }
-    await channel.permissionOverwrites.set(overwrites).catch(() => {});
+    await channel.permissionOverwrites.set(overwrites).catch(() => { });
   }
 
   return channel;
@@ -182,9 +182,9 @@ async function executeSetup(guild, userMember, client) {
           description: desc,
           color: col || config.COLORS.PRIMARY
         });
-        await ch.send({ embeds: [embed] }).catch(() => {});
+        await ch.send({ embeds: [embed] }).catch(() => { });
       }
-    } catch {}
+    } catch { }
   };
 
   await sendIntro(

@@ -902,6 +902,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
           avatarUrl: session.avatarUrl || '/assets/kiki-avatar.png?v=3'
         },
         manageableGuildIds: accessibleGuilds.map(g => g.id),
+        isGlobalOwner: config.OWNER_IDS.includes(session.discordId),
         inviteUrl
       }), true;
     }
@@ -914,8 +915,20 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       if (!session) {
         return sendJson(res, 401, { error: 'Connect Discord first to view your servers.' }), true;
       }
-      const guilds = await getAccessibleGuildsForUser(client, session.discordId);
-      return sendJson(res, 200, { guilds }), true;
+      const isGlobalOwner = config.OWNER_IDS.includes(session.discordId);
+      let guilds;
+      if (isGlobalOwner) {
+        const cfg = KIKI.loadConfig();
+        guilds = [...(client?.guilds?.cache?.values() || [])].map(g => ({
+          ...buildSanitizedGuildConfig(g, cfg),
+          accessRole: 'Bot Owner',
+          isServerOwner: false,
+          isBotAdder: false
+        })).sort((a, b) => (b.memberCount || 0) - (a.memberCount || 0));
+      } else {
+        guilds = await getAccessibleGuildsForUser(client, session.discordId);
+      }
+      return sendJson(res, 200, { guilds, isGlobalOwner }), true;
     }
 
     // ── Human Verification Endpoints (PNG Puzzle Slider & Security Code) ──
@@ -1480,9 +1493,15 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       const guild = client?.guilds?.cache?.get(guildId);
       if (!guild) return sendJson(res, 404, { error: 'Server not found or bot is not in this server.' }), true;
 
-      const perm = await canMemberAccessDashboardGuild(guild, session.discordId, client);
-      if (!perm.allowed) {
-        return sendJson(res, 403, { error: 'Access Denied: Sirf wahi servers access kiye ja sakte hain jisme aap joined hain aur Owner ya bot-adder hain.' }), true;
+      const isGlobalOwner = config.OWNER_IDS.includes(session.discordId);
+      let perm;
+      if (isGlobalOwner) {
+        perm = { allowed: true, owner: true, isServerOwner: false, isBotAdder: false };
+      } else {
+        perm = await canMemberAccessDashboardGuild(guild, session.discordId, client);
+        if (!perm.allowed) {
+          return sendJson(res, 403, { error: 'Access Denied: Sirf wahi servers access kiye ja sakte hain jisme aap joined hain aur Owner ya bot-adder hain.' }), true;
+        }
       }
 
       if (method === 'GET' && !subAction) {

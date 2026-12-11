@@ -59,8 +59,8 @@ module.exports = {
           footer: { text: `KIKI Server Leave Log • ${member.guild.name}` },
           timestamp: true
         });
-        await leaveLogChannel.send({ embeds: [logEmbed] }).catch(() => {});
-      } catch {}
+        await leaveLogChannel.send({ embeds: [logEmbed] }).catch(() => { });
+      } catch { }
     }
 
     // ── 2. Invite Tracker Leave Update ─────────────────────────────
@@ -98,7 +98,7 @@ module.exports = {
         if (rogueM) {
           const botMember = member.guild.members.me;
           if (botMember && botMember.permissions.has(PermissionFlagsBits.BanMembers) &&
-              botMember.roles.highest.position > rogueM.roles.highest.position) {
+            botMember.roles.highest.position > rogueM.roles.highest.position) {
             await member.guild.bans.create(executor.id, { reason: '[KIKI Anti-Nuke] Unauthorized mass kick/prune' });
             console.log(`[ANTINUKE] ✅ Banned ${executor.id} for kicking ${member.user.id}`);
           } else {
