@@ -166,9 +166,10 @@
       opacity: 0 !important;
       pointer-events: none;
     }
-    /* Kill the solid body color so the image is the background */
+    /* Wallpaper is in its own fixed div; body stays transparent */
     body.has-wallpaper {
       background-color: transparent !important;
+      background-image: none !important;
     }
     /* Nav: frosted glass */
     body.has-wallpaper .wg-nav {
@@ -1090,7 +1091,7 @@
         const wpIntervalMin = Math.round(_wpInterval / 60000);
         el.innerHTML = `<div style="margin-bottom:1.2rem;padding:1rem;border:1px solid var(--line);border-radius:14px;">
           <h3 style="margin:0 0 .7rem;">🖼️ Wallpaper Slideshow</h3>
-          <label class="dash-row-toggle" style="margin-bottom:.7rem;"><div><b>Auto-Slideshow</b><small>${ALL_WALLPAPERS.length} anime &amp; car wallpapers — changes automatically</small></div><input class="dash-switch" type="checkbox" id="wpToggle" ${wpEnabled ? 'checked' : ''} onchange="wpToggleChange(this.checked)" /></label>
+          <label class="dash-row-toggle" style="margin-bottom:.7rem;"><div><b>Auto-Slideshow</b><small>Anime characters, cars, dark, space, nature — changes every 2.5 min</small></div><input class="dash-switch" type="checkbox" id="wpToggle" ${wpEnabled ? 'checked' : ''} onchange="wpToggleChange(this.checked)" /></label>
           <div style="display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin-bottom:.6rem;">
             <label style="font-size:.82rem;color:var(--ink-2);">Change every</label>
             <select id="wpIntervalSel" style="padding:.3rem .6rem;border:1px solid var(--line);border-radius:8px;font-size:.82rem;" onchange="wpSetInterval(this.value)">
@@ -1404,14 +1405,49 @@
           window.ngGuess=function(){const v=parseInt(document.getElementById('ngIn').value);const m=document.getElementById('ngMsg');if(!v||v<1||v>100){m.textContent='Enter 1-100';return;}tries--;if(v===secret){m.innerHTML=`🎉 Correct! It was ${secret}. <button class="wg-btn wg-btn-sm" onclick="startGame('numguess')">Play again</button>`;}else if(tries===0){m.innerHTML=`💀 Out of tries! It was ${secret}. <button class="wg-btn wg-btn-sm" onclick="startGame('numguess')">Try again</button>`;}else{m.textContent=`${v<secret?'Too low ⬆️':'Too high ⬇️'} — ${tries} tries left.`;}document.getElementById('ngIn').value='';};
         },
         ttt: () => {
-          let board=Array(9).fill(''),turn='X',done=false;
+          let board=Array(9).fill(''),done=false;
           const wins=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
-          const render=()=>{document.getElementById('tttBoard').innerHTML=board.map((c,i)=>`<button style="width:60px;height:60px;font-size:1.6rem;border:2px solid var(--line);border-radius:8px;background:${c?'var(--bg-2)':'#fff'};cursor:${c||done?'default':'pointer'};" onclick="tttClick(${i})">${c||''}</button>`).join('');};
-          area.innerHTML=`<h3 style="margin:0 0 .8rem;">🎯 Tic Tac Toe (vs Bot)</h3><div id="tttMsg" style="margin-bottom:.6rem;">Your turn — X</div><div id="tttBoard" style="display:grid;grid-template-columns:repeat(3,60px);gap:.35rem;"></div>`;
+          const checkWin=(b,p)=>wins.some(w=>w.every(i=>b[i]===p));
+          const minimax=(b,isMax,alpha=-Infinity,beta=Infinity)=>{
+            if(checkWin(b,'O'))return 10;
+            if(checkWin(b,'X'))return -10;
+            const empty=b.map((c,i)=>c?null:i).filter(i=>i!==null);
+            if(!empty.length)return 0;
+            let best=isMax?-Infinity:Infinity;
+            for(const i of empty){
+              b[i]=isMax?'O':'X';
+              const v=minimax(b,!isMax,alpha,beta);
+              b[i]='';
+              if(isMax){best=Math.max(best,v);alpha=Math.max(alpha,v);}
+              else{best=Math.min(best,v);beta=Math.min(beta,v);}
+              if(beta<=alpha)break;
+            }
+            return best;
+          };
+          const botMove=()=>{
+            const empty=board.map((c,i)=>c?null:i).filter(i=>i!==null);
+            if(!empty.length)return;
+            let best=-Infinity,move=empty[0];
+            for(const i of empty){board[i]='O';const v=minimax(board,false);board[i]='';if(v>best){best=v;move=i;}}
+            board[move]='O';
+          };
+          const render=()=>{document.getElementById('tttBoard').innerHTML=board.map((c,i)=>`<button style="width:64px;height:64px;font-size:1.8rem;font-weight:800;border:2px solid var(--line);border-radius:10px;background:${c==='X'?'#eaf4ff':c==='O'?'#fff0f0':'#fff'};color:${c==='X'?'#2980b9':c==='O'?'#c0392b':'#333'};cursor:${c||done?'default':'pointer'};transition:all .15s;" onclick="tttClick(${i})">${c||''}</button>`).join('');};
+          area.innerHTML=`<h3 style="margin:0 0 .8rem;">🎯 Tic Tac Toe <small style="font-size:.7rem;font-weight:400;color:var(--ink-3);">(vs Minimax AI — Good luck)</small></h3><div id="tttMsg" style="margin-bottom:.6rem;font-size:.9rem;">Your turn — X</div><div id="tttBoard" style="display:grid;grid-template-columns:repeat(3,64px);gap:.4rem;"></div>`;
           render();
-          const check=(p)=>wins.some(w=>w.every(i=>board[i]===p));
-          const bot=()=>{const empty=board.map((c,i)=>c?null:i).filter(i=>i!==null);if(!empty.length)return;const i=empty[Math.floor(Math.random()*empty.length)];board[i]='O';};
-          window.tttClick=function(i){if(board[i]||done)return;board[i]='X';if(check('X')){done=true;document.getElementById('tttMsg').innerHTML='🎉 You Win! <button class="wg-btn wg-btn-sm" onclick="startGame(\'ttt\')">Again</button>';render();return;}if(board.filter(c=>!c).length===0){done=true;document.getElementById('tttMsg').innerHTML='Draw! <button class="wg-btn wg-btn-sm" onclick="startGame(\'ttt\')">Again</button>';render();return;}bot();if(check('O')){done=true;document.getElementById('tttMsg').innerHTML='🤖 Bot Wins! <button class="wg-btn wg-btn-sm" onclick="startGame(\'ttt\')">Again</button>';}render();};
+          window.tttClick=function(i){
+            if(board[i]||done)return;
+            board[i]='X';
+            if(checkWin(board,'X')){done=true;document.getElementById('tttMsg').innerHTML='🎉 Wow you won! <button class="wg-btn wg-btn-sm" onclick="startGame(\'ttt\')">Again</button>';render();return;}
+            if(!board.includes('')){done=true;document.getElementById('tttMsg').innerHTML='🤝 Draw! <button class="wg-btn wg-btn-sm" onclick="startGame(\'ttt\')">Again</button>';render();return;}
+            document.getElementById('tttMsg').textContent='🤖 Thinking...';
+            setTimeout(()=>{
+              botMove();
+              if(checkWin(board,'O')){done=true;document.getElementById('tttMsg').innerHTML='🤖 AI Wins! <button class="wg-btn wg-btn-sm" onclick="startGame(\'ttt\')">Again</button>';}
+              else if(!board.includes('')){done=true;document.getElementById('tttMsg').innerHTML='🤝 Draw! <button class="wg-btn wg-btn-sm" onclick="startGame(\'ttt\')">Again</button>';}
+              else{document.getElementById('tttMsg').textContent='Your turn — X';}
+              render();
+            },300);
+          };
         },
         memory: () => {
           const emojis='🐱🐶🦊🐸🐻🦁🐯🐼'.split('');
@@ -1461,7 +1497,7 @@
           const cv=document.getElementById('snkCv'),ctx=cv.getContext('2d');
           const draw=()=>{ctx.fillStyle='#f9f9f9';ctx.fillRect(0,0,S*CELL,S*CELL);ctx.fillStyle='#27ae60';snake.forEach(([r,c])=>{ctx.fillRect(c*CELL+1,r*CELL+1,CELL-2,CELL-2);});ctx.fillStyle='#c0392b';ctx.beginPath();ctx.arc(food[1]*CELL+CELL/2,food[0]*CELL+CELL/2,CELL/2-2,0,2*Math.PI);ctx.fill();document.getElementById('snkMsg').textContent=`Score: ${score}`;};
           const step=()=>{const h=snake[0],nr=h[0]+dir[0],nc=h[1]+dir[1];if(nr<0||nr>=S||nc<0||nc>=S||snake.some(([r,c])=>r===nr&&c===nc)){clearInterval(ival);over=true;document.getElementById('snkMsg').innerHTML=`Game Over! Score: ${score} <button class="wg-btn wg-btn-sm" onclick="startGame('snake')">Restart</button>`;return;}snake.unshift([nr,nc]);if(nr===food[0]&&nc===food[1]){score++;rFood();}else{snake.pop();}draw();};
-          draw();ival=setInterval(step,160);
+          draw();ival=setInterval(step,220);
           const kh=(e)=>{if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();if(e.key==='ArrowUp'&&dir[0]!==1)dir=[-1,0];else if(e.key==='ArrowDown'&&dir[0]!==-1)dir=[1,0];else if(e.key==='ArrowLeft'&&dir[1]!==1)dir=[0,-1];else if(e.key==='ArrowRight'&&dir[1]!==-1)dir=[0,1];};
           document.addEventListener('keydown',kh);area._cleanup=()=>{clearInterval(ival);document.removeEventListener('keydown',kh);};
         },
@@ -1486,12 +1522,12 @@
           area._cleanup=()=>{if(ival2)clearInterval(ival2);};
         },
         catch: () => {
-          const W=300,H=300,PW=60,PH=10,ITEM=20,FALL_SPEED=4;let px=(W-PW)/2,score2=0,lives=3,items=[],animId,over2=false;
+          const W=300,H=300,PW=70,PH=12,ITEM=22,FALL_SPEED=2;let px=(W-PW)/2,score2=0,lives=3,items=[],animId,over2=false;
           area.innerHTML=`<h3 style="margin:0 0 .4rem;">🎪 Catch It!</h3><small style="color:var(--ink-3);">Move mouse / touch to catch</small><canvas id="catchCv" width="${W}" height="${H}" style="display:block;border:2px solid var(--line);border-radius:10px;margin-top:.4rem;cursor:none;"></canvas><div id="catchMsg" style="margin-top:.4rem;"></div>`;
           const cv2=document.getElementById('catchCv'),ctx2=cv2.getContext('2d');
-          const spawnItem=()=>items.push({x:Math.random()*(W-ITEM),y:-ITEM,speed:FALL_SPEED+Math.random()*3,bad:Math.random()<.25});
+          const spawnItem=()=>items.push({x:Math.random()*(W-ITEM),y:-ITEM,speed:FALL_SPEED+Math.random()*1.5,bad:Math.random()<.2});
           let spawnT=0;
-          const frame=()=>{if(over2)return;ctx2.clearRect(0,0,W,H);ctx2.fillStyle='#f8f8f8';ctx2.fillRect(0,0,W,H);spawnT++;if(spawnT%40===0)spawnItem();items=items.filter(it=>{it.y+=it.speed;if(it.y>H){if(!it.bad)lives--;document.getElementById('catchMsg').textContent=`❤️ ${lives}  🏆 ${score2}`;if(lives<=0){over2=true;document.getElementById('catchMsg').innerHTML=`Game Over! Score: ${score2} <button class="wg-btn wg-btn-sm" onclick="startGame('catch')">Retry</button>`;return false;}return false;}ctx2.font=`${ITEM}px serif`;ctx2.fillText(it.bad?'💣':'⭐',it.x,it.y+ITEM);if(it.y+ITEM>=H-PH-10&&it.y+ITEM<=H-10&&it.x+ITEM>px&&it.x<px+PW){if(!it.bad){score2++;document.getElementById('catchMsg').textContent=`❤️ ${lives}  🏆 ${score2}`;}else{lives--;document.getElementById('catchMsg').textContent=`❤️ ${lives}  🏆 ${score2}`;if(lives<=0){over2=true;document.getElementById('catchMsg').innerHTML=`Game Over! Score: ${score2} <button class="wg-btn wg-btn-sm" onclick="startGame('catch')">Retry</button>`;return false;}}return false;}return true;});ctx2.fillStyle='#2980b9';ctx2.beginPath();ctx2.roundRect(px,H-PH-10,PW,PH,5);ctx2.fill();animId=requestAnimationFrame(frame);};
+          const frame=()=>{if(over2)return;ctx2.clearRect(0,0,W,H);ctx2.fillStyle='#f8f8f8';ctx2.fillRect(0,0,W,H);spawnT++;if(spawnT%65===0)spawnItem();items=items.filter(it=>{it.y+=it.speed;if(it.y>H){if(!it.bad)lives--;document.getElementById('catchMsg').textContent=`❤️ ${lives}  🏆 ${score2}`;if(lives<=0){over2=true;document.getElementById('catchMsg').innerHTML=`Game Over! Score: ${score2} <button class="wg-btn wg-btn-sm" onclick="startGame('catch')">Retry</button>`;return false;}return false;}ctx2.font=`${ITEM}px serif`;ctx2.fillText(it.bad?'💣':'⭐',it.x,it.y+ITEM);if(it.y+ITEM>=H-PH-10&&it.y+ITEM<=H-10&&it.x+ITEM>px&&it.x<px+PW){if(!it.bad){score2++;document.getElementById('catchMsg').textContent=`❤️ ${lives}  🏆 ${score2}`;}else{lives--;document.getElementById('catchMsg').textContent=`❤️ ${lives}  🏆 ${score2}`;if(lives<=0){over2=true;document.getElementById('catchMsg').innerHTML=`Game Over! Score: ${score2} <button class="wg-btn wg-btn-sm" onclick="startGame('catch')">Retry</button>`;return false;}}return false;}return true;});ctx2.fillStyle='#2980b9';ctx2.beginPath();ctx2.roundRect(px,H-PH-10,PW,PH,5);ctx2.fill();animId=requestAnimationFrame(frame);};
           frame();
           const mm=(e)=>{const r=cv2.getBoundingClientRect();px=Math.max(0,Math.min(W-PW,(e.clientX||e.touches?.[0]?.clientX||0)-r.left-PW/2));};
           cv2.addEventListener('mousemove',mm);cv2.addEventListener('touchmove',mm,{passive:true});
@@ -1515,30 +1551,107 @@
     window.wpPrev = function() { _wpIdx=(_wpIdx-1+ALL_WALLPAPERS.length)%ALL_WALLPAPERS.length; setWallpaper(ALL_WALLPAPERS[_wpIdx]); const pv=document.getElementById('wpPreview'); if(pv){pv.style.backgroundImage=`url('${ALL_WALLPAPERS[_wpIdx]}')`;pv.style.backgroundSize='cover';} localStorage.setItem('kiki_wallpaper',JSON.stringify({enabled:_wpEnabled,interval:_wpInterval,index:_wpIdx})); };
 
     // === WALLPAPER SLIDESHOW ===
-    const WALLPAPER_LIST = [
-      // Anime - waifu.im style via picsum with curated seeds
-      ...Array.from({length:50},(_,i)=>`https://picsum.photos/seed/anime${i+1}/1920/1080`),
-      // Cars - picsum car seeds
-      ...Array.from({length:20},(_,i)=>`https://picsum.photos/seed/car${i+100}/1920/1080`),
-      // Nature/Aesthetic
-      ...Array.from({length:30},(_,i)=>`https://picsum.photos/seed/bg${i+200}/1920/1080`),
-    ];
-    // Specific beautiful picsum seeds (verified aesthetic ones)
-    const WALLPAPER_SEEDS = [
-      'animek1','animek2','sakura','night','galaxy','neon','cyberpunk','forest','ocean','mtn',
-      'tokyonight','synthwave','lofi','aesthetic1','aesthetic2','city','rain','snow','sunset','dawn',
-      'flowers','cherry','bamboo','temple','shrine','autumn','spring','lantern','firefly','moonlight',
-      'ramen','sushi','shibuya','akihabara','harajuku','kyoto','osaka','nagoya','mount','fuji',
-      'car001','car002','car003','car004','car005','car006','car007','car008','car009','car010',
-      'ferrari','lambo','bugatti','mclaren','porsche','bmwm','audi','lexus','nsx','supra',
-      'drift','jdm','eurobeat','nightdrive','trackday','supercar','rally','f1','nurburgring','touge',
-      'nature1','nature2','waterfall','cliff','cave','aurora','milkyway','desert','volcano','tundra',
-      'anime1','anime2','anime3','anime4','anime5','anime6','anime7','anime8','anime9','anime10',
-      'mecha1','sword','magic','portal','dragon','demon','samurai','ninja','shinobi','ronin',
-      'lofi1','lofi2','pixel1','vaporwave','synthwave2','retrowave','dreamcore','weirdcore','liminal','surreal',
-    ].map(s => `https://picsum.photos/seed/${s}/1920/1080`);
+    // Real-photo themed wallpapers — specific Unsplash (picsum) photo IDs
+    const WP_CARS = [
+      110,112,120,133,175,214,244,374,391,430,
+      474,487,532,547,614,678,738,800,820,900,
+    ].map(id => `https://picsum.photos/id/${id}/1920/1080`);
 
-    const ALL_WALLPAPERS = [...new Set([...WALLPAPER_LIST, ...WALLPAPER_SEEDS])];
+    const WP_DARK = [
+      0,16,24,42,56,62,137,155,168,196,
+      236,274,284,318,326,342,365,500,666,1026,
+    ].map(id => `https://picsum.photos/id/${id}/1920/1080`);
+
+    const WP_SPACE = [
+      1032,1047,1051,1067,1070,1074,338,350,452,541,
+    ].map(id => `https://picsum.photos/id/${id}/1920/1080`);
+
+    const WP_NATURE = [
+      142,143,145,148,236,290,338,350,360,371,
+      1003,1015,1023,1035,1040,1055,1060,1073,1080,1084,
+    ].map(id => `https://picsum.photos/id/${id}/1920/1080`);
+
+    const WP_CITY = [
+      325,334,336,337,341,345,377,378,380,382,
+      440,442,450,460,470,480,490,510,520,530,
+    ].map(id => `https://picsum.photos/id/${id}/1920/1080`);
+
+    // Static fallback anime art (gif-cdn / known illustrated URLs)
+    const WP_STATIC_ANIME = [
+      'https://i.postimg.cc/kXBD7vzX/anime-girl1.jpg',
+    ]; // minimal fallback if APIs fail
+
+    // Runtime-fetched anime character wallpapers (filled async on load)
+    let _animeWps = [];
+
+    async function fetchAnimeWallpapers() {
+      const out = [];
+      // Anime girls — waifu.pics /many returns 30 at once
+      try {
+        const r = await fetch('https://api.waifu.pics/many/sfw/waifu', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{"exclude":[]}'
+        });
+        const d = await r.json();
+        out.push(...(d.files || []).slice(0, 20));
+      } catch(e) {}
+
+      // Cute / neko
+      try {
+        const r = await fetch('https://nekos.best/api/v2/neko?amount=10');
+        const d = await r.json();
+        out.push(...(d.results || []).map(x => x.url));
+      } catch(e) {}
+
+      // Anime boys / husbando
+      try {
+        const r = await fetch('https://nekos.best/api/v2/husbando?amount=8');
+        const d = await r.json();
+        out.push(...(d.results || []).map(x => x.url));
+      } catch(e) {}
+
+      // More anime girls variety (kitsune / waifu from nekos.best)
+      try {
+        const r = await fetch('https://nekos.best/api/v2/kitsune?amount=8');
+        const d = await r.json();
+        out.push(...(d.results || []).map(x => x.url));
+      } catch(e) {}
+
+      try {
+        const r = await fetch('https://nekos.best/api/v2/waifu?amount=10');
+        const d = await r.json();
+        out.push(...(d.results || []).map(x => x.url));
+      } catch(e) {}
+
+      _animeWps = out.length > 0 ? out : WP_STATIC_ANIME;
+      // Rebuild the master list with fresh anime art and restart timer if active
+      _buildAllWallpapers();
+      if (_wpEnabled) {
+        setWallpaper(ALL_WALLPAPERS[_wpIdx % ALL_WALLPAPERS.length]);
+      }
+    }
+
+    let ALL_WALLPAPERS = [];
+    function _buildAllWallpapers() {
+      const pool = [
+        ..._animeWps,
+        ...WP_CARS,
+        ...WP_DARK,
+        ...WP_SPACE,
+        ...WP_NATURE,
+        ...WP_CITY,
+      ];
+      // Shuffle so anime and real photos mix
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      ALL_WALLPAPERS = [...new Set(pool)];
+    }
+    // Build with real-photo base immediately (anime arrives async)
+    _buildAllWallpapers();
+
     let _wpIdx = 0, _wpTimer = null, _wpEnabled = false, _wpInterval = 150000; // 2.5 min
 
     function initWallpaperSlideshow() {
@@ -1551,6 +1664,8 @@
           _wpIdx = d.index || 0;
         } catch {}
       }
+      // Kick off async anime character fetch (fires in background, updates pool when ready)
+      fetchAnimeWallpapers();
       if (_wpEnabled) startWallpaperSlideshow();
     }
 
@@ -1569,17 +1684,36 @@
       if (_wpTimer) { clearInterval(_wpTimer); _wpTimer = null; }
     }
 
+    function getWpEl() {
+      let el = document.getElementById('_wpDiv');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = '_wpDiv';
+        el.style.cssText = 'position:fixed;inset:0;z-index:-1;pointer-events:none;';
+        // Two layers for crossfade
+        el.innerHTML = `
+          <div id="_wpA" style="position:absolute;inset:0;background-size:cover;background-position:center;background-repeat:no-repeat;transition:opacity 1s ease;opacity:1;"></div>
+          <div id="_wpB" style="position:absolute;inset:0;background-size:cover;background-position:center;background-repeat:no-repeat;transition:opacity 1s ease;opacity:0;"></div>`;
+        document.body.appendChild(el);
+      }
+      return el;
+    }
+
+    let _wpActiveLayer = 'A';
     function setWallpaper(url) {
-      document.body.style.backgroundImage = `url('${url}')`;
-      document.body.style.backgroundSize = 'cover';
-      document.body.style.backgroundPosition = 'center';
-      document.body.style.backgroundAttachment = 'fixed';
-      document.body.style.backgroundRepeat = 'no-repeat';
+      getWpEl();
+      const layerIn  = document.getElementById(_wpActiveLayer === 'A' ? '_wpB' : '_wpA');
+      const layerOut = document.getElementById(_wpActiveLayer === 'A' ? '_wpA' : '_wpB');
+      layerIn.style.backgroundImage = `url('${url}')`;
+      layerIn.style.opacity = '1';
+      layerOut.style.opacity = '0';
+      _wpActiveLayer = _wpActiveLayer === 'A' ? 'B' : 'A';
       document.body.classList.add('has-wallpaper');
     }
 
     function clearWallpaper() {
-      document.body.style.backgroundImage = '';
+      const el = document.getElementById('_wpDiv');
+      if (el) el.remove();
       document.body.classList.remove('has-wallpaper');
       stopWallpaperSlideshow();
       _wpEnabled = false;
