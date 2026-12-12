@@ -655,6 +655,12 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
   if (isGetOrHead && pathname === '/scripts/emoji-game.js') {
     if (serveFileWithType(res, path.join(PUBLIC_DIR, 'emoji-game.js'), 'application/javascript; charset=utf-8', 'public, max-age=300, must-revalidate', req)) return true;
   }
+  if (isGetOrHead && (pathname === '/kiki-enhance.css' || pathname.startsWith('/kiki-enhance.css?'))) {
+    if (serveFileWithType(res, path.join(PUBLIC_DIR, 'kiki-enhance.css'), 'text/css; charset=utf-8', 'public, max-age=300, must-revalidate', req)) return true;
+  }
+  if (isGetOrHead && (pathname === '/kiki-enhance.js' || pathname.startsWith('/kiki-enhance.js?'))) {
+    if (serveFileWithType(res, path.join(PUBLIC_DIR, 'kiki-enhance.js'), 'application/javascript; charset=utf-8', 'public, max-age=300, must-revalidate', req)) return true;
+  }
 
   // ── 2. Cloudflare Security Verification Gate (/verify & /api/verify/*) ──
   const turnstileCsp = "default-src 'self'; img-src 'self' https: data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; frame-src 'self' https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
