@@ -1417,6 +1417,34 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
       return sendJson(res, 200, { success: true }, { 'Set-Cookie': clearSessionCookie() }), true;
     }
 
+    // ── Owner Emergency Backup Login ──
+    // Set OWNER_BACKUP_TOKEN env var on Railway to enable.
+    // Usage: GET /api/backup-login?token=YOUR_TOKEN
+    // Grants 24h owner session, then redirects to /dashboard
+    if (isGetOrHead && pathname === '/api/backup-login') {
+      const backupToken = process.env.OWNER_BACKUP_TOKEN;
+      if (!backupToken) {
+        return sendJson(res, 404, { error: 'Not found.' }), true;
+      }
+      const supplied = reqUrl.searchParams.get('token') || '';
+      if (!DevSecrets.safeEqual(supplied, backupToken)) {
+        return sendJson(res, 403, { error: 'Invalid token.' }), true;
+      }
+      const ownerId = process.env.OWNER_ID || '989411027798089778';
+      const payload = Buffer.from(
+        JSON.stringify({ uid: ownerId, tag: 'rrealrashgula', ava: '', exp: Date.now() + 24 * 60 * 60 * 1000, backup: true }),
+        'utf8'
+      ).toString('base64url');
+      const cookieValue = DevSecrets.signPayload(payload);
+      res.writeHead(302, {
+        Location: '/dashboard',
+        'Set-Cookie': buildSessionCookie(req, cookieValue, 24 * 60 * 60),
+        'Cache-Control': 'no-store'
+      });
+      res.end();
+      return true;
+    }
+
     // Curated SFW Custom Theme Wallpaper Gallery (10 categories x up to 100 images)
     if (method === 'GET' && pathname === '/api/dashboard/theme-gallery') {
       if (!session) {
