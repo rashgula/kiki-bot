@@ -7,7 +7,7 @@ const DevSecrets = require('./devSecrets.js');
 
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const PASS_TTL_MS = 10 * 60 * 1000;
-const SLIDER_TOLERANCE_PX = 14;
+const SLIDER_TOLERANCE_PX = 22;
 const BG_WIDTH = 280;
 const BG_HEIGHT = 104;
 const PIECE_SIZE = 36;
@@ -426,38 +426,37 @@ function verifyChallenge({ challengeToken, answer, elapsedMs = 500, movesCount =
 
   const now = Date.now();
   if (!parsed?.id || !parsed.exp || now > parsed.exp) {
-    return { valid: false, error: 'Human verification challenge expired. Please try the new challenge.' };
-  }
-  if (parsed.ipHash && ip && parsed.ipHash !== hashIp(ip)) {
-    return { valid: false, error: 'Verification session mismatch. Please refresh challenge.' };
+    return { valid: false, retryable: false, error: 'Verification challenge expired. Trying a fresh challenge...' };
   }
   if (USED_CHALLENGES.has(parsed.id)) {
-    return { valid: false, error: 'Challenge already used. Please complete a fresh check.' };
+    return { valid: false, retryable: false, error: 'Challenge already used. Loading a fresh check...' };
   }
 
   // Enforce minimal human interaction timing against instantaneous bot posts
   if (Number(elapsedMs) < 120 || now - Number(parsed.iat || now) < 120) {
-    return { valid: false, error: 'Verification was submitted too quickly. Please try again naturally.' };
+    return { valid: false, retryable: true, error: 'Thoda aaram se slide/verify karein.' };
   }
 
   if (parsed.mode === 'code') {
     const clean = String(answer || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!clean || !DevSecrets.safeEqual(clean, String(parsed.answer || ''))) {
-      return { valid: false, error: 'Security code did not match. Try the refreshed image.' };
+      return { valid: false, retryable: true, error: 'Security code match nahi hua. Dobara check karke dalein.' };
     }
   } else {
     const numX = Number(answer);
     if (!Number.isFinite(numX)) {
-      return { valid: false, error: 'Invalid slider position.' };
+      return { valid: false, retryable: true, error: 'Invalid slider position.' };
     }
     if (Number(movesCount) < 1) {
-      return { valid: false, error: 'Please drag the slider into the puzzle slot.' };
+      return { valid: false, retryable: true, error: 'Please drag the slider into the puzzle slot.' };
     }
     const diff = Math.abs(numX - Number(parsed.targetX));
     if (diff > SLIDER_TOLERANCE_PX) {
+      const dir = numX < Number(parsed.targetX) ? 'right' : 'left';
       return {
         valid: false,
-        error: `Puzzle piece wasn't aligned (${Math.round(diff)}px off). Try aligning cleanly into the slot.`
+        retryable: true,
+        error: `Piece thoda ${dir} move karein (~${Math.round(diff)}px off) aur Verify dabayein.`
       };
     }
   }
@@ -516,10 +515,6 @@ function verifyAndUseHumanToken(humanToken, ip = 'unknown', { consume = true, ex
   if (!rec || now > rec.expiresAt) {
     HUMAN_PASSES.delete(parsed.pid);
     return { valid: false, error: 'Human verification already used or expired. Please verify again.' };
-  }
-
-  if (ip && rec.ipHash && rec.ipHash !== hashIp(ip)) {
-    return { valid: false, error: 'Network changed — please complete Human Verification again.' };
   }
 
   if (rec.uses >= rec.maxUses) {

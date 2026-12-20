@@ -84,9 +84,9 @@
       border: 1px solid rgba(167, 139, 250, 0.3);
       background: #140f24;
     }
-    .hv-bg-img { width: 100%; display: block; pointer-events: none; }
-    .hv-piece-img { position: absolute; pointer-events: none; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .6)); }
-    .hv-range { width: 100%; max-width: 280px; accent-color: #a855f7; cursor: grab; height: 26px; display: block; margin: 0 auto; }
+    .hv-bg-img { width: 100%; display: block; pointer-events: none; user-select: none; }
+    .hv-piece-img { position: absolute; pointer-events: none; user-select: none; filter: drop-shadow(0 3px 8px rgba(0, 0, 0, .6)); }
+    .hv-range { width: 100%; max-width: 280px; accent-color: #a855f7; cursor: grab; height: 28px; display: block; margin: 0 auto; touch-action: none; }
     .v-row { display: flex; gap: 0.5rem; align-items: center; justify-content: center; flex-wrap: wrap; width: 100%; }
     .v-input {
       background: #0b0814;
@@ -160,10 +160,12 @@
       try {
         const res = await fetch('/api/verify/complete', {
           method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...payload, next: nextUrl })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok || (!data.ok && !data.success)) {
           setStatus(data.error || 'Verification failed. Please try again.', 'is-err');
           return false;
@@ -178,9 +180,15 @@
     }
 
     function mountTurnstile(siteKey) {
-      boxEl.innerHTML = '<div id="cfTurnstileTarget"></div>';
+      boxEl.innerHTML = '<div id="cfTurnstileTarget"></div><button type="button" class="v-btn" id="cfFallbackBtn" style="display:none;margin-top:.65rem;">Use Interactive Check Instead</button>';
+      const fallbackBtn = document.getElementById('cfFallbackBtn');
+      fallbackBtn.addEventListener('click', () => loadFallbackChallenge());
+
       window.onTurnstileReady = function () {
-        if (!window.turnstile) return;
+        if (!window.turnstile) {
+          fallbackBtn.style.display = 'inline-block';
+          return;
+        }
         window.turnstile.render('#cfTurnstileTarget', {
           sitekey: siteKey,
           theme: 'dark',
@@ -189,8 +197,9 @@
             const ok = await completeGate({ turnstileToken: token });
             if (!ok && window.turnstile) window.turnstile.reset('#cfTurnstileTarget');
           },
-          'error-callback': function () {
-            setStatus('Verification widget error. Retrying...', 'is-err');
+          'error-callback': function (code) {
+            setStatus('Widget error' + (code ? ' (' + code + ')' : '') + '. You can retry or switch below.', 'is-err');
+            fallbackBtn.style.display = 'inline-block';
           },
           'expired-callback': function () {
             setStatus('Verification expired. Please verify again.', 'is-err');
@@ -206,7 +215,8 @@
       s.async = true;
       s.defer = true;
       s.onerror = () => {
-        setStatus('Could not load Cloudflare Turnstile script.', 'is-err');
+        setStatus('Verification script blocked or unreachable. Switching to backup check...', 'is-err');
+        fallbackBtn.style.display = 'inline-block';
       };
       document.head.appendChild(s);
     }
@@ -219,9 +229,31 @@
 
     async function loadFallbackChallenge() {
       hvSubmitting = false;
+      hvChallenge = null;
       boxEl.innerHTML = '<span style="font-size:.82rem;color:#a79ec4;">Loading challenge...</span>';
-      const res = await fetch(`/api/dashboard/auth/human/challenge?mode=${encodeURIComponent(hvMode)}`);
-      hvChallenge = await res.json();
+      let res;
+      let data;
+      try {
+        res = await fetch(`/api/dashboard/auth/human/challenge?mode=${encodeURIComponent(hvMode)}`, {
+          credentials: 'same-origin',
+          cache: 'no-store'
+        });
+        data = await res.json().catch(() => ({}));
+      } catch {
+        boxEl.innerHTML = '<button type="button" class="v-btn v-btn-primary" id="fbRetryLoadBtn">Retry Verification</button>';
+        document.getElementById('fbRetryLoadBtn').addEventListener('click', loadFallbackChallenge);
+        setStatus('Network error loading challenge. Tap Retry.', 'is-err');
+        return;
+      }
+
+      if (!res.ok || !data?.challengeToken) {
+        boxEl.innerHTML = '<button type="button" class="v-btn v-btn-primary" id="fbRetryLoadBtn">Retry Verification</button>';
+        document.getElementById('fbRetryLoadBtn').addEventListener('click', loadFallbackChallenge);
+        setStatus(data?.error || 'Could not load challenge. Please wait a moment and retry.', 'is-err');
+        return;
+      }
+
+      hvChallenge = data;
       hvStartedAt = Date.now();
       hvMoves = 0;
 
@@ -229,7 +261,7 @@
         boxEl.innerHTML = `
           <div class="v-row" style="margin-bottom:.55rem;">
             <img id="fbCodeImg" alt="Security Code" style="border-radius:8px;height:48px;" />
-            <input id="fbCodeInput" class="v-input" placeholder="5-char code" maxlength="8" />
+            <input id="fbCodeInput" class="v-input" placeholder="5-char code" maxlength="8" autocomplete="off" />
             <button type="button" class="v-btn v-btn-primary" id="fbCodeBtn">Verify</button>
           </div>
           <div class="v-row">
@@ -273,23 +305,28 @@
           pcImg.style.top = ((Number(hvChallenge.pieceY || 24) / h) * 100) + '%';
         };
         positionPiece(10);
-        slider.addEventListener('pointerdown', () => { hvMoves += 1; });
-        slider.addEventListener('input', (e) => { hvMoves += 1; positionPiece(e.target.value); });
+        slider.addEventListener('input', (e) => {
+          hvMoves += 1;
+          positionPiece(e.target.value);
+        });
         const finish = () => {
           hvMoves = Math.max(hvMoves, 1);
           verifyFallback(Number(slider.value));
         };
+        // Single clean change trigger on release (no triple-fire race with pointerup/touchend)
         slider.addEventListener('change', finish);
-        slider.addEventListener('pointerup', finish);
-        slider.addEventListener('touchend', finish);
         document.getElementById('fbSliderConfirmBtn').addEventListener('click', finish);
       }
 
       document.getElementById('fbSwitchBtn')?.addEventListener('click', () => {
         hvMode = hvMode === 'slider' ? 'code' : 'slider';
+        setStatus('', '');
         loadFallbackChallenge();
       });
-      document.getElementById('fbReloadBtn')?.addEventListener('click', loadFallbackChallenge);
+      document.getElementById('fbReloadBtn')?.addEventListener('click', () => {
+        setStatus('', '');
+        loadFallbackChallenge();
+      });
     }
 
     async function verifyFallback(answer) {
@@ -299,6 +336,8 @@
       try {
         const r = await fetch('/api/dashboard/auth/human/verify', {
           method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             challengeToken: hvChallenge.challengeToken,
@@ -307,22 +346,33 @@
             movesCount: Math.max(hvMoves, 2)
           })
         });
-        const d = await r.json();
+        const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.humanToken) {
-          setStatus(d.error || 'Could not verify. Trying a fresh challenge...', 'is-err');
-          await loadFallbackChallenge();
+          setStatus(d.error || 'Could not verify. Please adjust and try again.', 'is-err');
+          // Keep the exact same puzzle intact on alignment/code typo so user can adjust calmly
+          if (!d.retryable) {
+            await loadFallbackChallenge();
+          }
           return;
         }
-        await completeGate({ humanToken: d.humanToken });
+        const passed = await completeGate({ humanToken: d.humanToken });
+        if (!passed) {
+          await loadFallbackChallenge();
+        }
       } catch {
-        hvSubmitting = false;
         setStatus('Verification request failed. Please try again.', 'is-err');
+      } finally {
+        hvSubmitting = false;
       }
     }
 
     (async function init() {
       try {
-        const cfg = await fetch('/api/verify/config').then(r => r.json());
+        const res = await fetch('/api/verify/config', {
+          credentials: 'same-origin',
+          cache: 'no-store'
+        });
+        const cfg = await res.json().catch(() => ({}));
         if (cfg.alreadyVerified) {
           location.replace(nextUrl);
           return;

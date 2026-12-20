@@ -43,8 +43,12 @@ function parseCookies(req) {
     const idx = part.indexOf('=');
     if (idx > 0) {
       const k = part.slice(0, idx).trim();
-      const v = decodeURIComponent(part.slice(idx + 1).trim());
-      out[k] = v;
+      const rawVal = part.slice(idx + 1).trim();
+      try {
+        out[k] = decodeURIComponent(rawVal);
+      } catch {
+        out[k] = rawVal;
+      }
     }
   }
   return out;

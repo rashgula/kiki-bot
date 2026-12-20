@@ -6,22 +6,32 @@ const axios = require('axios');
 const DevSecrets = require('./devSecrets.js');
 
 const GATE_COOKIE_NAME = 'kiki_cf_pass';
-const GATE_TTL_SEC = 6 * 60 * 60; // 6 hours
+const GATE_TTL_SEC = 24 * 60 * 60; // 24 hours so verified users aren't repeatedly prompted
 
 function isGateEnabled() {
   return String(process.env.CLOUDFLARE_GATE_ENABLED || 'true').toLowerCase() !== 'false';
 }
 
+function stripQuotes(val) {
+  return String(val || '').trim().replace(/^['"]+|['"]+$/g, '').trim();
+}
+
 function getTurnstileKeys() {
   return {
-    siteKey: String(process.env.CLOUDFLARE_TURNSTILE_SITE_KEY || '').trim(),
-    secretKey: String(process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY || '').trim()
+    siteKey: stripQuotes(process.env.CLOUDFLARE_TURNSTILE_SITE_KEY),
+    secretKey: stripQuotes(process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY)
   };
 }
 
 function isTurnstileConfigured() {
   const { siteKey, secretKey } = getTurnstileKeys();
   return Boolean(siteKey && secretKey);
+}
+
+function normalizeUaHash(userAgent) {
+  const ua = String(userAgent || '').trim().slice(0, 512);
+  if (!ua) return '';
+  return DevSecrets.hashToken(`kiki-ua:${ua}`).slice(0, 24);
 }
 
 async function verifyTurnstileToken(token, ip = '') {
@@ -57,37 +67,42 @@ async function verifyTurnstileToken(token, ip = '') {
         .filter(Boolean);
       const resHost = String(res.data.hostname || '').toLowerCase();
       if (allowedHosts.length > 0 && (!resHost || !allowedHosts.includes(resHost))) {
-        return { valid: false, error: 'Cloudflare hostname mismatch.' };
+        console.warn(`[TURNSTILE] Hostname mismatch: received="${resHost}" allowed="${allowedHosts.join(',')}"`);
+        return { valid: false, error: `Verification domain mismatch (${resHost || 'unknown'}).` };
       }
       return { valid: true, hostname: res.data.hostname || '' };
     }
     const codes = Array.isArray(res?.data?.['error-codes']) ? res.data['error-codes'].join(', ') : '';
-    return { valid: false, error: `Cloudflare verification failed${codes ? ` (${codes})` : ''}. Please try again.` };
+    console.warn(`[TURNSTILE] siteverify failed: codes="${codes || 'none'}"`);
+    return { valid: false, error: `Verification failed${codes ? ` (${codes})` : ''}. Please try again.` };
   } catch (err) {
-    return { valid: false, error: 'Could not reach Cloudflare verification server. Try again.' };
+    console.warn(`[TURNSTILE] siteverify request error: ${err.message}`);
+    return { valid: false, error: 'Could not reach verification server. Try again.' };
   }
 }
 
-function createGateCookieValue(ip = 'unknown') {
-  const payload = Buffer.from(
-    JSON.stringify({
-      iph: DevSecrets.hashToken(String(ip || 'unknown')),
-      exp: Date.now() + GATE_TTL_SEC * 1000,
-      v: 1
-    }),
-    'utf8'
-  ).toString('base64url');
+// Bind gate cookie to HMAC signature + expiry + browser User-Agent hash (NOT brittle exact IP,
+// because mobile/dual-stack IPv4↔IPv6 and Railway edge hops frequently rotate IPs mid-session).
+function createGateCookieValue(ip = 'unknown', userAgent = '') {
+  const uah = normalizeUaHash(userAgent);
+  const payloadObj = {
+    exp: Date.now() + GATE_TTL_SEC * 1000,
+    v: 2
+  };
+  if (uah) payloadObj.uah = uah;
+  const payload = Buffer.from(JSON.stringify(payloadObj), 'utf8').toString('base64url');
   return DevSecrets.signPayload(payload);
 }
 
-function verifyGateCookie(rawCookie, ip = 'unknown') {
+function verifyGateCookie(rawCookie, ip = 'unknown', userAgent = '') {
   if (!rawCookie) return false;
   const payload = DevSecrets.verifySignedPayload(rawCookie);
   if (!payload) return false;
   try {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
     if (!parsed?.exp || Date.now() > Number(parsed.exp)) return false;
-    if (parsed.iph && ip && parsed.iph !== DevSecrets.hashToken(String(ip || 'unknown'))) {
+    const expectedUah = normalizeUaHash(userAgent);
+    if (parsed.uah && expectedUah && parsed.uah !== expectedUah) {
       return false;
     }
     return true;

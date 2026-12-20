@@ -704,9 +704,12 @@
       }
 
       try {
-        const res = await fetch(`/api/dashboard/auth/human/challenge?mode=${encodeURIComponent(hvMode)}`);
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || 'Could not load challenge');
+        const res = await fetch(`/api/dashboard/auth/human/challenge?mode=${encodeURIComponent(hvMode)}`, {
+          credentials: 'same-origin',
+          cache: 'no-store'
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.challengeToken) throw new Error(data.error || 'Could not load challenge');
         hvChallenge = data;
         hvStartedAt = Date.now();
         hvMoves = 0;
@@ -769,19 +772,23 @@
       try {
         const res = await fetch('/api/dashboard/auth/human/verify', {
           method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             challengeToken: hvChallenge.challengeToken,
             answer,
-            elapsedMs: Date.now() - hvStartedAt,
-            movesCount: Math.max(hvMoves, hvMode === 'code' ? 2 : 0)
+            elapsedMs: Math.max(200, Date.now() - hvStartedAt),
+            movesCount: Math.max(hvMoves, hvMode === 'code' ? 2 : 1)
           })
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.humanToken) {
-          st.textContent = data.error || 'Verification failed. Trying a fresh challenge...';
+          st.textContent = data.error || 'Verification failed. Adjust slightly and try again.';
           st.style.display = 'block';
-          setTimeout(() => loadHumanChallenge(), 700);
+          if (!data.retryable) {
+            setTimeout(() => loadHumanChallenge(), 700);
+          }
           return;
         }
         markHumanVerified(data.humanToken);
@@ -1752,8 +1759,6 @@
       }
     };
     hvSliderEl.addEventListener('change', finishSlide);
-    hvSliderEl.addEventListener('pointerup', finishSlide);
-    hvSliderEl.addEventListener('touchend', finishSlide);
 
     document.getElementById('hvCodeInput').addEventListener('keydown', (e) => {
       hvMoves += 1;

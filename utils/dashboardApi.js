@@ -678,13 +678,14 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
   }
 
   if (method === 'GET' && pathname === '/api/verify/config') {
-    if (isRateLimited(`cfCfg:${ip}`, 45, 60000)) {
+    if (isRateLimited(`cfCfg:${ip}`, 60, 60000)) {
       return sendJson(res, 429, { error: 'Too many requests. Please wait a moment.' }), true;
     }
     const cookies = parseCookies(req);
     const { siteKey } = CloudflareVerify.getTurnstileKeys();
     const gateEnabled = CloudflareVerify.isGateEnabled();
-    const alreadyVerified = !gateEnabled || CloudflareVerify.verifyGateCookie(cookies[CloudflareVerify.GATE_COOKIE_NAME], ip);
+    const ua = req.headers?.['user-agent'] || '';
+    const alreadyVerified = !gateEnabled || CloudflareVerify.verifyGateCookie(cookies[CloudflareVerify.GATE_COOKIE_NAME], ip, ua);
     return sendJson(res, 200, {
       gateEnabled,
       mode: CloudflareVerify.isTurnstileConfigured() ? 'turnstile' : 'human',
@@ -696,7 +697,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
   }
 
   if (method === 'POST' && pathname === '/api/verify/complete') {
-    if (isRateLimited(`cfComplete:${ip}`, 20, 60000)) {
+    if (isRateLimited(`cfComplete:${ip}`, 35, 60000)) {
       return sendJson(res, 429, { error: 'Too many verification attempts. Please wait a minute.' }), true;
     }
     const body = await readJsonBody(req);
@@ -709,7 +710,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     if (!verified.valid) {
       return sendJson(res, 403, { error: verified.error || 'Verification failed. Please try again.' }), true;
     }
-    const cookieVal = CloudflareVerify.createGateCookieValue(ip);
+    const cookieVal = CloudflareVerify.createGateCookieValue(ip, req.headers?.['user-agent'] || '');
     return sendJson(res, 200, {
       ok: true,
       via: verified.via,
@@ -740,7 +741,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     if (CloudflareVerify.isGateEnabled()) {
       const cookies = parseCookies(req);
       const passCookie = cookies[CloudflareVerify.GATE_COOKIE_NAME];
-      if (!CloudflareVerify.verifyGateCookie(passCookie, ip)) {
+      if (!CloudflareVerify.verifyGateCookie(passCookie, ip, req.headers?.['user-agent'] || '')) {
         const rawNext = `${pathname}${reqUrl.search || ''}`;
         const safeNext = CloudflareVerify.sanitizeNextPath(rawNext);
         res.writeHead(302, {
@@ -953,7 +954,7 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
 
     // ── Human Verification Endpoints (PNG Puzzle Slider & Security Code) ──
     if (method === 'GET' && pathname === '/api/dashboard/auth/human/challenge') {
-      const challengeLimit = DdosShield.isSurgeActive() ? 10 : 25;
+      const challengeLimit = DdosShield.isSurgeActive() ? 15 : 45;
       if (isRateLimited(`humanChallenge:${ip}`, challengeLimit, 60000)) {
         return sendJson(res, 429, { error: 'Too many verification requests. Wait a moment.' }), true;
       }
@@ -962,13 +963,13 @@ async function handlePublicOrDashboardRequest({ req, res, pathname, method, reqU
     }
 
     if (method === 'POST' && pathname === '/api/dashboard/auth/human/verify') {
-      if (isRateLimited(`humanVerify:${ip}`, 25, 60000)) {
+      if (isRateLimited(`humanVerify:${ip}`, 45, 60000)) {
         return sendJson(res, 429, { error: 'Too many attempts. Wait a minute.' }), true;
       }
       const body = await readJsonBody(req);
       const out = HumanVerify.verifyChallenge(body, ip);
       if (!out.valid) {
-        return sendJson(res, 400, { error: out.error }), true;
+        return sendJson(res, 400, { error: out.error, retryable: Boolean(out.retryable) }), true;
       }
       return sendJson(res, 200, {
         success: true,
