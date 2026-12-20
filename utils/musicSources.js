@@ -6,7 +6,6 @@ const http = require('http');
 const https = require('https');
 const { spawn } = require('child_process');
 const { Readable, PassThrough } = require('stream');
-const { Ytdl, Client } = require('@distube/ytdl-core');
 const ffmpegStatic = require('ffmpeg-static');
 
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
@@ -98,16 +97,28 @@ function largeHeaderFetch(input, init = {}) {
   return doRequest(typeof input === 'string' ? input : input.url, init, MAX_REDIRECTS);
 }
 
-// Restrict @distube/ytdl-core to VisionOS (needsPlayer: false), avoiding the broken base.js player solver
-const ytdlOpts = {
-  fetch: largeHeaderFetch,
-  clients: [Client.VisionOS],
-  timeoutMs: 15000
-};
-if (process.env.YOUTUBE_COOKIE) {
-  ytdlOpts.cookie = process.env.YOUTUBE_COOKIE;
+// Lazy dynamic import for @distube/ytdl-core (ESM-safe on Node 18/20/22/26)
+// Restricts to VisionOS (needsPlayer: false), avoiding the broken base.js player solver
+let _ytdlInstance = null;
+let _ytdlPromise = null;
+async function getYtdl() {
+  if (_ytdlInstance) return _ytdlInstance;
+  if (!_ytdlPromise) {
+    _ytdlPromise = import('@distube/ytdl-core').then(({ Ytdl, Client }) => {
+      const ytdlOpts = {
+        fetch: largeHeaderFetch,
+        clients: [Client.VisionOS],
+        timeoutMs: 15000
+      };
+      if (process.env.YOUTUBE_COOKIE) {
+        ytdlOpts.cookie = process.env.YOUTUBE_COOKIE;
+      }
+      _ytdlInstance = new Ytdl(ytdlOpts);
+      return _ytdlInstance;
+    });
+  }
+  return _ytdlPromise;
 }
-const ytdl = new Ytdl(ytdlOpts);
 
 // ── Pure-JS DES-ECB decryptor for JioSaavn CDN URLs (Node 22 OpenSSL drops des-ecb) ──
 const DES_IP = [58,50,42,34,26,18,10,2,60,52,44,36,28,20,12,4,62,54,46,38,30,22,14,6,64,56,48,40,32,24,16,8,57,49,41,33,25,17,9,1,59,51,43,35,27,19,11,3,61,53,45,37,29,21,13,5,63,55,47,39,31,23,15,7];
@@ -737,6 +748,7 @@ async function searchTrackMetadata(query, requestedBy = {}) {
 
   if (isYoutubeUrl(searchQuery)) {
     try {
+      const ytdl = await getYtdl();
       const info = await ytdl.getInfo(searchQuery);
       const vd = info?.videoDetails || {};
       const thumbs = vd.thumbnails || [];
@@ -776,6 +788,7 @@ async function searchTrackMetadata(query, requestedBy = {}) {
 
   // Try YouTube search (fast), fallback cleanly to JioSaavn / SoundCloud metadata
   try {
+    const ytdl = await getYtdl();
     const results = await ytdl.search(searchQuery);
     const items = Array.isArray(results) ? results : (results?.results || []);
     const hit = items.find(v => v && v.url && !v.isUpcoming) || items[0];
@@ -877,6 +890,7 @@ async function openVerifiedAudioStream(track, seekSeconds = 0) {
   // 1. YouTube (VisionOS — zero player JS solver!)
   if (track.sourceHint === 'youtube' || isYoutubeUrl(track.url)) {
     try {
+      const ytdl = await getYtdl();
       const target = track.ytInfo || track.url;
       const ytStream = await ytdl.download(target, {
         filter: f => f.hasAudio && !f.hasVideo
@@ -1057,6 +1071,7 @@ async function findAutoplayTrack(lastTrack, excludeUrls = [], requestedBy = { id
 
   // Try YouTube search results for variety
   try {
+    const ytdl = await getYtdl();
     const results = await ytdl.search(seedQuery);
     const items = Array.isArray(results) ? results : (results?.results || []);
     for (const hit of items) {
